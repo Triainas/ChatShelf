@@ -174,8 +174,19 @@ export const geminiAdapter: ChatImportAdapter = {
     for (const raw of rawList) {
       if (!isGeminiConversation(raw)) continue;
 
-      const rawTitleStr =
-        typeof raw.title === 'string' ? raw.title.replace(/^Prompted\s+/i, '').trim() : undefined;
+      let isCanvas = false;
+      let rawTitleStr = typeof raw.title === 'string' ? raw.title.trim() : undefined;
+      if (rawTitleStr) {
+        if (/^(?:created|updated)\s+gemini\s+canvas\s+titled\s+/i.test(rawTitleStr)) {
+          isCanvas = true;
+          rawTitleStr = rawTitleStr
+            .replace(/^(?:created|updated)\s+gemini\s+canvas\s+titled\s+/i, '')
+            .trim();
+        } else {
+          rawTitleStr = rawTitleStr.replace(/^Prompted\s+/i, '').trim();
+        }
+      }
+
       const title = normalizeTitle(rawTitleStr ? truncateSnippet(rawTitleStr, 80) : undefined);
       const createdAt = normalizeTimestamp(
         raw.createTime ?? raw.createdAt ?? raw.timestamp ?? raw.time,
@@ -219,7 +230,7 @@ export const geminiAdapter: ChatImportAdapter = {
         url,
         snippet,
         createdAt,
-        tags: [],
+        tags: isCanvas ? ['canvas'] : [],
       };
       if (previewText) {
         item.previewText = previewText;

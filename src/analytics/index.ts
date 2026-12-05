@@ -13,6 +13,11 @@ export interface SubjectCrossover {
   chatCount: number;
 }
 
+export interface MonthlyVolume {
+  month: string; // YYYY-MM
+  count: number;
+}
+
 export interface LibraryInsights {
   totalChats: number;
   pinnedCount: number;
@@ -20,11 +25,33 @@ export interface LibraryInsights {
   mostExplored: ProjectStat[];
   leastExplored: ProjectStat[];
   crossovers: SubjectCrossover[];
+  monthlyTimeline: MonthlyVolume[];
+}
+
+const CROSSOVER_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'what', 'how', 'can', 'you',
+  'your', 'about', 'into', 'make', 'create', 'want', 'give', 'help', 'some', 'more', 'best',
+  'good', 'using', 'used', 'should', 'would', 'could', 'there', 'their', 'which', 'when',
+  'where', 'will', 'just', 'like', 'need', 'also', 'than', 'then', 'only', 'over', 'into',
+  'general-research', 'canvas', 'untitled', 'conversation', 'short', 'prompt',
+  'και', 'για', 'από', 'που', 'είναι', 'ένα', 'μια', 'μου', 'σου', 'στο', 'στη', 'στην',
+  'στον', 'των', 'της', 'του', 'τους', 'με', 'να', 'θα', 'δεν', 'πως', 'τι', 'αυτό',
+]);
+
+function extractConceptTerms(text: string): string[] {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+  const unique = new Set<string>();
+  for (const w of words) {
+    if (!CROSSOVER_STOPWORDS.has(w) && !/^\d+$/.test(w)) {
+      unique.add(w);
+    }
+  }
+  return Array.from(unique);
 }
 
 /**
  * Computes local-only topic insights (most/least explored projects, platform mix,
- * and subject crossovers where a tag bridges 2+ different projects).
+ * monthly timeline, and subject crossovers via shared tags + cross-project concepts).
  */
 export function computeLibraryInsights(
   chats: readonly ChatItem[],
@@ -39,24 +66,45 @@ export function computeLibraryInsights(
 
   let pinnedCount = 0;
   const projectCounts = new Map<string, number>();
+  const monthCounts = new Map<string, number>();
   const tagToProjects = new Map<string, Set<string>>();
   const tagToChatCount = new Map<string, number>();
+  const conceptToProjects = new Map<string, Set<string>>();
+  const conceptToChatCount = new Map<string, number>();
 
   for (const chat of chats) {
     platformCounts[chat.platform] += 1;
     if (chat.starred) pinnedCount += 1;
+
+    const month = chat.createdAt.slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(month)) {
+      monthCounts.set(month, (monthCounts.get(month) ?? 0) + 1);
+    }
 
     if (chat.projectId) {
       projectCounts.set(chat.projectId, (projectCounts.get(chat.projectId) ?? 0) + 1);
     }
 
     for (const tag of chat.tags) {
+      if (CROSSOVER_STOPWORDS.has(tag)) continue;
       tagToChatCount.set(tag, (tagToChatCount.get(tag) ?? 0) + 1);
       if (chat.projectId) {
         let projSet = tagToProjects.get(tag);
         if (!projSet) {
           projSet = new Set<string>();
           tagToProjects.set(tag, projSet);
+        }
+        projSet.add(chat.projectId);
+      }
+    }
+
+    if (chat.projectId) {
+      for (const concept of extractConceptTerms(chat.title)) {
+        conceptToChatCount.set(concept, (conceptToChatCount.get(concept) ?? 0) + 1);
+        let projSet = conceptToProjects.get(concept);
+        if (!projSet) {
+          projSet = new Set<string>();
+          conceptToProjects.set(concept, projSet);
         }
         projSet.add(chat.projectId);
       }
@@ -75,23 +123,55 @@ export function computeLibraryInsights(
     .filter((s) => s.count > 0)
     .sort((a, b) => b.count - a.count);
 
-  const mostExplored = stats.slice(0, 6);
+  const mostExplored = stats.slice(0, 8);
   const leastExplored = [...stats].reverse().slice(0, 4);
 
-  const crossovers: SubjectCrossover[] = [];
+  const crossoverMap = new Map<string, SubjectCrossover>();
+
   for (const [tag, projSet] of tagToProjects.entries()) {
     if (projSet.size >= 2) {
       const projectIds = Array.from(projSet);
-      const projectNames = projectIds.map((id) => projectsById.get(id)?.name ?? id);
-      crossovers.push({
+      crossoverMap.set(tag, {
         tag,
         projectIds,
-        projectNames,
+        projectNames: projectIds.map((id) => projectsById.get(id)?.name ?? id),
         chatCount: tagToChatCount.get(tag) ?? 0,
       });
     }
   }
-  crossovers.sort((a, b) => b.projectIds.length - a.projectIds.length || b.chatCount - a.chatCount);
+
+  // Supplement with cross-project title concepts if fewer than 6 tag crossovers exist
+  if (crossoverMap.size < 6) {
+    const conceptCrossovers: SubjectCrossover[] = [];
+    for (const [concept, projSet] of conceptToProjects.entries()) {
+      const count = conceptToChatCount.get(concept) ?? 0;
+      if (projSet.size >= 2 && count >= 2 && !crossoverMap.has(concept)) {
+        const projectIds = Array.from(projSet);
+        conceptCrossovers.push({
+          tag: concept,
+          projectIds,
+          projectNames: projectIds.map((id) => projectsById.get(id)?.name ?? id),
+          chatCount: count,
+        });
+      }
+    }
+    conceptCrossovers.sort(
+      (a, b) => b.projectIds.length - a.projectIds.length || b.chatCount - a.chatCount
+    );
+    for (const item of conceptCrossovers) {
+      if (crossoverMap.size >= 8) break;
+      crossoverMap.set(item.tag, item);
+    }
+  }
+
+  const crossovers = Array.from(crossoverMap.values())
+    .sort((a, b) => b.projectIds.length - a.projectIds.length || b.chatCount - a.chatCount)
+    .slice(0, 8);
+
+  const monthlyTimeline: MonthlyVolume[] = Array.from(monthCounts.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(-12)
+    .map(([month, count]) => ({ month, count }));
 
   return {
     totalChats: total,
@@ -99,7 +179,8 @@ export function computeLibraryInsights(
     platformCounts,
     mostExplored,
     leastExplored,
-    crossovers: crossovers.slice(0, 8),
+    crossovers,
+    monthlyTimeline,
   };
 }
 
