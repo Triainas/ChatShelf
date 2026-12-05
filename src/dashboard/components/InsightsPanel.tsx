@@ -322,21 +322,27 @@ export function InsightsPanel({
               No cross-project overlaps found yet. Add more chats or tags to reveal connections.
             </p>
           ) : (
-            <div className="crossover-list">
-              {insights.crossovers.map((cross) => (
-                <button
-                  key={cross.tag}
-                  type="button"
-                  className="crossover-card"
-                  onClick={() => onSelectTag(cross.tag)}
-                >
-                  <div className="crossover-tag">
-                    #{cross.tag} <span className="muted">({cross.chatCount} chats)</span>
-                  </div>
-                  <div className="crossover-projects">{cross.projectNames.join(' ↔ ')}</div>
-                </button>
+            <ol className="crossover-list crossover-ranked">
+              {insights.crossovers.map((cross, index) => (
+                <li key={cross.tag}>
+                  <button
+                    type="button"
+                    className="crossover-card"
+                    onClick={() => onSelectTag(cross.tag)}
+                  >
+                    <div className="crossover-tag-row">
+                      <span className="crossover-tag">
+                        <span className="crossover-rank">{index + 1}.</span> #{cross.tag}
+                      </span>
+                      <span className="crossover-count-pill">
+                        {cross.chatCount} chat{cross.chatCount === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <div className="crossover-projects">{cross.projectNames.join(' ↔ ')}</div>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ol>
           )}
         </div>
       </div>

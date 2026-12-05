@@ -83,6 +83,11 @@ export function App() {
   const [previewChat, setPreviewChat] = useState<ChatItem | null>(null);
   const [exportProject, setExportProject] = useState<ProjectCluster | null>(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [pinnedExpanded, setPinnedExpanded] = useState(false);
+  const [aiSortReport, setAiSortReport] = useState<{
+    sortedCount: number;
+    deltas: Array<{ projectId: string; name: string; color?: string; delta: number; total: number }>;
+  } | null>(null);
   const [organizingChatId, setOrganizingChatId] = useState<string | null>(null);
   const [tagDraftByChat, setTagDraftByChat] = useState<Record<string, string>>({});
 
@@ -146,15 +151,16 @@ export function App() {
     return counts;
   }, [chats]);
 
-  const pinnedCount = useMemo(() => chats.filter((c) => c.starred).length, [chats]);
+  const pinnedChats = useMemo(() => chats.filter((c) => c.starred), [chats]);
+  const pinnedCount = pinnedChats.length;
 
   const visibleChats = useMemo(() => {
-    const base = activeView === 'pinned' ? chats.filter((c) => c.starred) : chats;
+    const base = activeView === 'pinned' ? pinnedChats : chats;
     return searchChats(base, searchQuery, {
       platform: selectedPlatform,
       projectId: activeView === 'pinned' ? 'all' : selectedProject,
     });
-  }, [chats, activeView, searchQuery, selectedPlatform, selectedProject]);
+  }, [chats, pinnedChats, activeView, searchQuery, selectedPlatform, selectedProject]);
 
   const paginatedChats = useMemo(
     () => visibleChats.slice(0, visibleCount),
@@ -180,7 +186,14 @@ export function App() {
   );
 
   const handleApplyAiResult = async (result: BatchClassificationResult, count: number) => {
-    // Merge new AI projects with existing projects so untouched chats keep their projects
+    // Snapshot project counts before applying AI updates so we can show +N / -N deltas
+    const beforeCounts = new Map<string, number>();
+    for (const chat of chats) {
+      if (chat.projectId) {
+        beforeCounts.set(chat.projectId, (beforeCounts.get(chat.projectId) ?? 0) + 1);
+      }
+    }
+
     const mergedProjects = new Map<string, ProjectCluster>(projects.map((p) => [p.id, p]));
     for (const proj of result.projects) {
       mergedProjects.set(proj.id, proj);
@@ -189,8 +202,52 @@ export function App() {
       projects: Array.from(mergedProjects.values()),
       assignments: result.assignments,
     });
-    await refreshFromStore();
-    setStatusMessage(`AI-sorted ${count} conversations into smart projects.`);
+
+    const [updatedChats, updatedProjects] = await Promise.all([
+      store.getAllChats(),
+      store.getAllProjects(),
+    ]);
+    setChats(updatedChats);
+    setProjects(updatedProjects);
+
+    const afterCounts = new Map<string, number>();
+    for (const chat of updatedChats) {
+      if (chat.projectId) {
+        afterCounts.set(chat.projectId, (afterCounts.get(chat.projectId) ?? 0) + 1);
+      }
+    }
+
+    const allProjectMap = new Map(updatedProjects.map((p) => [p.id, p]));
+    const allIds = new Set([...beforeCounts.keys(), ...afterCounts.keys()]);
+    const deltas: Array<{
+      projectId: string;
+      name: string;
+      color?: string;
+      delta: number;
+      total: number;
+    }> = [];
+
+    for (const id of allIds) {
+      const before = beforeCounts.get(id) ?? 0;
+      const after = afterCounts.get(id) ?? 0;
+      const diff = after - before;
+      if (diff !== 0) {
+        const proj = allProjectMap.get(id);
+        deltas.push({
+          projectId: id,
+          name: proj?.name ?? id,
+          color: proj?.color,
+          delta: diff,
+          total: after,
+        });
+      }
+    }
+
+    // Show positive gains first (largest to smallest), then reductions
+    deltas.sort((a, b) => b.delta - a.delta);
+
+    setAiSortReport({ sortedCount: count, deltas });
+    setStatusMessage(null);
   };
 
   const handleSaveProject = async (project: ProjectCluster) => {
@@ -452,14 +509,46 @@ export function App() {
               <span className="nav-count">{chats.length}</span>
             </button>
 
-            <button
-              type="button"
-              className={`nav-item ${activeView === 'pinned' ? 'nav-item-active' : ''}`}
-              onClick={() => setActiveView('pinned')}
-            >
-              <span>★ Pinned</span>
-              <span className="nav-count">{pinnedCount}</span>
-            </button>
+            <div className="pinned-nav-group">
+              <div className="nav-item-row">
+                <button
+                  type="button"
+                  className="pinned-chevron-btn"
+                  aria-label={pinnedExpanded ? 'Collapse pinned chats' : 'Expand pinned chats'}
+                  aria-expanded={pinnedExpanded}
+                  onClick={() => setPinnedExpanded((open) => !open)}
+                >
+                  {pinnedExpanded ? '▾' : '▸'}
+                </button>
+                <button
+                  type="button"
+                  className={`nav-item ${activeView === 'pinned' ? 'nav-item-active' : ''}`}
+                  onClick={() => setActiveView('pinned')}
+                >
+                  <span>★ Pinned</span>
+                  <span className="nav-count">{pinnedCount}</span>
+                </button>
+              </div>
+              {pinnedExpanded && (
+                <div className="pinned-sublist">
+                  {pinnedChats.length === 0 ? (
+                    <div className="pinned-empty-note">No pinned chats yet</div>
+                  ) : (
+                    pinnedChats.map((chat) => (
+                      <button
+                        key={chat.id}
+                        type="button"
+                        className="pinned-subitem"
+                        title={chat.title}
+                        onClick={() => setPreviewChat(chat)}
+                      >
+                        <span className="pinned-subitem-title">{chat.title}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -546,6 +635,53 @@ export function App() {
         </aside>
 
         <main className="main-pane">
+          {aiSortReport && (
+            <div className="ai-report-card">
+              <div className="ai-report-head">
+                <strong>
+                  ✨ Smart AI Sort moved {aiSortReport.sortedCount} conversation
+                  {aiSortReport.sortedCount === 1 ? '' : 's'}
+                </strong>
+                <button
+                  type="button"
+                  className="banner-close"
+                  aria-label="Dismiss AI sort report"
+                  onClick={() => setAiSortReport(null)}
+                >
+                  ×
+                </button>
+              </div>
+              {aiSortReport.deltas.length === 0 ? (
+                <p className="muted">All selected chats stayed in their existing projects.</p>
+              ) : (
+                <div className="delta-pill-row">
+                  {aiSortReport.deltas.map((item) => (
+                    <button
+                      key={item.projectId}
+                      type="button"
+                      className={`delta-pill ${
+                        item.delta > 0 ? 'delta-pill-pos' : 'delta-pill-neg'
+                      }`}
+                      onClick={() => {
+                        setSelectedProject(item.projectId);
+                        setActiveView('chats');
+                      }}
+                      title={`Jump to ${item.name} (${item.total} total)`}
+                    >
+                      <span
+                        className="project-dot"
+                        style={{ backgroundColor: item.color ?? '#64748B' }}
+                      />
+                      <span>{item.name}</span>
+                      <span className="delta-num">
+                        {item.delta > 0 ? `+${item.delta}` : item.delta}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {statusMessage && (
             <div className="banner banner-info">
               <span>{statusMessage}</span>
@@ -881,6 +1017,7 @@ export function App() {
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
+        onSelectChat={(chat) => setPreviewChat(chat)}
         chats={chats}
         projectsById={projectsById}
       />
