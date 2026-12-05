@@ -12,6 +12,7 @@ import {
   toClassificationInput,
   validateBatchClassificationResult,
 } from '../src/classifier/index.ts';
+import { sanitizeLlmJson } from '../src/classifier/live-classifier.ts';
 import type { ChatItem } from '../src/core/models.ts';
 import { parseChatExport } from '../src/importers/index.ts';
 
@@ -199,5 +200,57 @@ describe('Batch Classification Prompt, Schema & MockClassifier', () => {
     assert.equal(byId.get(parsed[1]!.id)?.projectId, 'business-marketing');
     assert.equal(byId.get(parsed[1]!.id)?.tags.includes('rag'), false);
     assert.equal(byId.get(parsed[2]!.id)?.projectId, 'content-video');
+  });
+
+  it('sanitizes minor LLM JSON quirks (uppercase tags, multiline summary, dropped chat) before strict validation', () => {
+    const chunk: ChatItem[] = [
+      {
+        id: 'llm-1',
+        platform: 'gemini',
+        title: 'Greek Demo Script',
+        url: '',
+        snippet: 'Write a 20s video script',
+        createdAt: '2026-12-05T10:00:00.000Z',
+        tags: [],
+      },
+      {
+        id: 'llm-2',
+        platform: 'gemini',
+        title: 'App Naming Ideas',
+        url: '',
+        snippet: 'Brainstorm names for my app',
+        createdAt: '2026-12-05T10:05:00.000Z',
+        tags: [],
+      },
+    ];
+
+    const messyLlmResponse = JSON.stringify({
+      projects: [
+        {
+          id: 'Video & Marketing',
+          name: 'Video & Marketing',
+          description: 'Scripts and branding',
+          color: 'not-a-hex',
+        },
+      ],
+      assignments: [
+        {
+          chatId: 'llm-1',
+          projectId: 'Video & Marketing',
+          tags: ['Video Script', 'DEMO'],
+          summary: 'Line 1\nLine 2',
+        },
+      ],
+    });
+
+    const sanitized = sanitizeLlmJson(messyLlmResponse, chunk);
+    const validated = parseAndValidateClassificationResult(
+      sanitized,
+      chunk.map((c) => c.id)
+    );
+    assert.equal(validated.projects[0]?.id, 'video-marketing');
+    assert.equal(validated.assignments.length, 2);
+    assert.deepEqual(validated.assignments[0]?.tags, ['video-script', 'demo']);
+    assert.doesNotMatch(validated.assignments[0]?.summary ?? '', /\n/);
   });
 });

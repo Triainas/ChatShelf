@@ -81,7 +81,7 @@ export function AiClusteringModal({
         provider,
         apiKey: trimmedKey,
         model: model.trim() || DEFAULT_MODELS[provider],
-        batchSize: 40,
+        batchSize: 20,
         onProgress: (done, total) => setProgress(`Sorting batch ${done} of ${total}…`),
       });
 
