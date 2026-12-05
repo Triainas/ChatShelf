@@ -6,6 +6,7 @@ import { parseChatExport } from '../importers/index.ts';
 import { searchChats } from '../search/index.ts';
 import { createLocalChatStore } from '../storage/index.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
+import { ExportGuideModal } from './components/ExportGuideModal.tsx';
 import { PrivacyPreviewModal } from './components/PrivacyPreviewModal.tsx';
 
 const PLATFORM_LABELS: Record<Platform, string> = {
@@ -34,6 +35,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -221,6 +223,14 @@ export function App() {
             Import Export
           </button>
 
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setGuideOpen(true)}
+          >
+            How to Export
+          </button>
+
           {chats.length > 0 && (
             <>
               <button
@@ -339,6 +349,13 @@ export function App() {
                   onClick={() => fileInputRef.current?.click()}
                 >
                   Import Your JSON / Markdown
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-lg"
+                  onClick={() => setGuideOpen(true)}
+                >
+                  Where to Find My Files?
                 </button>
               </div>
 
@@ -460,6 +477,11 @@ export function App() {
         open={privacyOpen}
         onClose={() => setPrivacyOpen(false)}
         chats={chats}
+      />
+
+      <ExportGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
       />
     </div>
   );
