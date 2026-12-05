@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  applyClassificationToItems,
+  BATCH_CLASSIFICATION_JSON_SCHEMA,
+  buildClassificationPrompt,
+  MockBatchClassifier,
+  parseAndValidateClassificationResult,
+  toClassificationInput,
+  validateBatchClassificationResult,
+} from '../src/classifier/index.ts';
+import type { ChatItem } from '../src/core/models.ts';
+import { parseChatExport } from '../src/importers/index.ts';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const fixture = (name: string): string =>
+  readFileSync(resolve(__dirname, 'fixtures', name), 'utf8');
+
+function loadAllSyntheticChats(): ChatItem[] {
+  return [
+    ...parseChatExport(fixture('chatgpt-export.json')),
+    ...parseChatExport(fixture('claude-export.json')),
+    ...parseChatExport(fixture('gemini-export.json')),
+    ...parseChatExport(fixture('sample-chats.md')),
+  ];
+}
+
+describe('Batch Classification Prompt, Schema & MockClassifier', () => {
+  it('projects only minimal metadata (id, platform, title, bounded snippet) and strips url/createdAt', () => {
+    const chats = loadAllSyntheticChats();
+    const projected = toClassificationInput(chats, 120);
+
+    assert.equal(projected.length, chats.length);
+    for (const item of projected) {
+      assert.deepEqual(Object.keys(item).sort(), ['id', 'platform', 'snippet', 'title']);
+      assert.ok(item.snippet.length <= 120);
+      assert.equal('url' in item, false);
+      assert.equal('createdAt' in item, false);
+    }
+  });
+
+  it('builds a prompt with strict JSON schema and bounded payload', () => {
+    const chats = loadAllSyntheticChats();
+    const built = buildClassificationPrompt(chats, {
+      minProjects: 8,
+      maxProjects: 12,
+      existingProjects: [
+        { id: 'frontend-ui', name: 'Frontend & UI', description: 'Web UI and extensions' },
+      ],
+    });
+
+    assert.match(built.systemPrompt, /between 8 and 8/); // capped to input length (8)
+    assert.match(built.userPrompt, /frontend-ui/);
+    assert.doesNotMatch(built.userPrompt, /https:\/\/chatgpt\.com\/c\//);
+    assert.equal(built.jsonSchema, BATCH_CLASSIFICATION_JSON_SCHEMA);
+    assert.equal(built.inputItems.length, 8);
+  });
+
+  it('runs MockBatchClassifier end-to-end and merges results while preserving url and createdAt', async () => {
+    const chats = loadAllSyntheticChats();
+    const classifier = new MockBatchClassifier();
+
+    const result = await classifier.classifyBatch(chats);
+    const validation = validateBatchClassificationResult(
+      result,
+      chats.map((c) => c.id)
+    );
+
+    assert.equal(validation.valid, true);
+    assert.deepEqual(validation.errors, []);
+    assert.ok(result.projects.length >= 4 && result.projects.length <= 12);
+    assert.equal(result.assignments.length, chats.length);
+
+    const enriched = applyClassificationToItems(chats, result);
+    assert.equal(enriched.length, chats.length);
+
+    for (let i = 0; i < chats.length; i++) {
+      const original = chats[i]!;
+      const updated = enriched[i]!;
+      assert.equal(updated.id, original.id);
+      assert.equal(updated.url, original.url);
+      assert.equal(updated.createdAt, original.createdAt);
+      assert.ok(updated.projectId);
+      assert.ok(updated.tags.length >= 1);
+      assert.ok(updated.summary);
+      assert.doesNotMatch(updated.summary, /\n/);
+    }
+  });
+
+  it('rejects invalid classification payloads (missing chatId, bad projectId, multiline summary, extra keys)', () => {
+    const badPayload = {
+      projects: [
+        {
+          id: 'frontend-ui',
+          name: 'Frontend & UI',
+          description: 'Web UI tasks',
+          color: '#3B82F6',
+        },
+      ],
+      assignments: [
+        {
+          chatId: 'gpt-conv-101',
+          projectId: 'nonexistent-project',
+          tags: ['INVALID TAG'],
+          summary: 'Line one\nLine two',
+          extraField: 'not allowed',
+        },
+      ],
+      unexpectedRoot: true,
+    };
+
+    const validation = validateBatchClassificationResult(badPayload, ['gpt-conv-101', 'gpt-conv-102']);
+    assert.equal(validation.valid, false);
+    assert.ok(validation.errors.length >= 5);
+    assert.throws(
+      () => parseAndValidateClassificationResult(JSON.stringify(badPayload)),
+      /Invalid BatchClassificationResult/
+    );
+  });
+});

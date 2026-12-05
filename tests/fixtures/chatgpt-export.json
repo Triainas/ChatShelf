@@ -1,0 +1,55 @@
+[
+  {
+    "id": "gpt-conv-101",
+    "title": "Manifest V3 Service Worker Lifecycle",
+    "create_time": 1730419200,
+    "mapping": {
+      "root": {
+        "message": {
+          "author": { "role": "system" },
+          "create_time": 1730419199,
+          "content": { "parts": ["You are a helpful assistant."] }
+        }
+      },
+      "node-1": {
+        "message": {
+          "author": { "role": "user" },
+          "create_time": 1730419201,
+          "content": {
+            "parts": [
+              "How do I keep a Chrome Manifest V3 extension responsive for a Ctrl+K command palette without polling in the background service worker?"
+            ]
+          }
+        }
+      },
+      "node-2": {
+        "message": {
+          "author": { "role": "assistant" },
+          "create_time": 1730419205,
+          "content": {
+            "parts": ["Use chrome.commands.onCommand to open or focus the local dashboard tab."]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "gpt-conv-102",
+    "title": "Postgres Composite Index Tuning",
+    "create_time": 1730505600,
+    "url": "https://chatgpt.com/c/gpt-conv-102",
+    "mapping": {
+      "node-a": {
+        "message": {
+          "author": { "role": "user" },
+          "create_time": 1730505602,
+          "content": {
+            "parts": [
+              "We have a PostgreSQL events table with 40M rows queried by tenant_id and created_at DESC. Should we create a composite B-tree index or partition by month? Also here is a very long synthetic diagnostic paragraph repeated to verify snippet truncation works cleanly and never leaks full histories into the classification payload or bloats local search indexes beyond two hundred eighty characters in total length."
+            ]
+          }
+        }
+      }
+    }
+  }
+]

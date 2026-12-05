@@ -1,0 +1,35 @@
+[
+  {
+    "uuid": "claude-uuid-201",
+    "name": "Strict JSON Schema for Structured Outputs",
+    "created_at": "2025-11-02T14:30:00Z",
+    "chat_messages": [
+      {
+        "sender": "human",
+        "text": "Design a strict JSON Schema with additionalProperties false for batch classifying conversation metadata into 8-12 smart projects.",
+        "created_at": "2025-11-02T14:30:05Z"
+      },
+      {
+        "sender": "assistant",
+        "text": "Prefer an array of assignment objects rather than dynamic dictionary keys so strict schema validators accept it.",
+        "created_at": "2025-11-02T14:30:12Z"
+      }
+    ]
+  },
+  {
+    "uuid": "claude-uuid-202",
+    "name": "Kyoto 5-Day Autumn Itinerary",
+    "created_at": "2025-11-03T09:15:00Z",
+    "chat_messages": [
+      {
+        "sender": "human",
+        "content": [
+          {
+            "type": "text",
+            "text": "Plan a relaxed 5-day Kyoto travel itinerary with early morning temples, train passes, and local ramen spots."
+          }
+        ]
+      }
+    ]
+  }
+]

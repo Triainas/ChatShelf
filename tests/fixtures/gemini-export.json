@@ -1,0 +1,35 @@
+{
+  "conversations": [
+    {
+      "id": "gem-301",
+      "title": "Docker Multi-Stage Build Optimization",
+      "url": "https://gemini.google.com/app/gem-301",
+      "createTime": "2025-11-04T18:00:00Z",
+      "turns": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "How can I shrink a Node 22 TypeScript Docker image using multi-stage builds and layer caching in GitHub Actions CI?"
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [{ "text": "Use a builder stage and copy only dist and production node_modules." }]
+        }
+      ]
+    },
+    {
+      "id": "gem-302",
+      "title": "Q4 Launch PRD Outline",
+      "createTime": "2025-11-05T10:45:00Z",
+      "turns": [
+        {
+          "role": "user",
+          "text": "Draft a concise one-page product spec and launch roadmap for a local-first browser organizer."
+        }
+      ]
+    }
+  ]
+}

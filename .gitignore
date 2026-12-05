@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build & bundle outputs
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment & secrets (never commit API keys or local overrides)
+.env
+.env.*
+!.env.example
+*.local
+
+# Real user chat exports & local data dumps (NEVER commit real chat histories)
+exports/
+data/
+local-data/
+*.export.json
+*.export.md
+conversations.json
+Takeout/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
+npm-debug.log*
+pnpm-debug.log*

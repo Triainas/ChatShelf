@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "ChatShelf",
+  "version": "0.1.0",
+  "description": "Local-first cross-LLM chat organizer for ChatGPT, Claude, and Gemini with instant Ctrl+K search.",
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open ChatShelf Dashboard"
+  },
+  "commands": {
+    "open-quick-search": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+K",
+        "mac": "Command+Shift+K"
+      },
+      "description": "Open ChatShelf quick search dashboard"
+    }
+  }
+}
