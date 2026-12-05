@@ -114,6 +114,23 @@ describe('ChatShelf Importers (Sanitized Mock Fixtures)', () => {
     assert.equal(markdownAdapter.canParse(fixture('chatgpt-export.json')), false);
   });
 
+  it('parses Google Takeout MyActivity.json Gemini Apps entries', () => {
+    const takeout = [
+      {
+        header: 'Gemini Apps',
+        title: 'Prompted Explain how IndexedDB transactions commit automatically',
+        time: '2025-11-08T16:45:00.000Z',
+        products: ['Gemini Apps'],
+      },
+    ];
+    const items = parseChatExport(takeout);
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.platform, 'gemini');
+    assert.equal(items[0]?.title, 'Explain how IndexedDB transactions commit automatically');
+    assert.equal(items[0]?.createdAt, '2025-11-08T16:45:00.000Z');
+    assert.match(items[0]?.snippet ?? '', /IndexedDB transactions/);
+  });
+
   it('throws on unrecognized JSON payloads', () => {
     assert.throws(() => parseChatExport({ unrelated: true }), /Unsupported or unrecognized/);
   });
