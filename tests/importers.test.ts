@@ -133,14 +133,22 @@ describe('ChatShelf Importers (Sanitized Mock Fixtures)', () => {
         title: 'Prompted Explain how IndexedDB transactions commit automatically',
         time: '2025-11-08T16:45:00.000Z',
         products: ['Gemini Apps'],
+        safeHtmlItem: [
+          {
+            html: '<p>IndexedDB transactions <b>auto-commit</b> when no more requests are queued.</p>',
+          },
+        ],
       },
     ];
     const items = parseChatExport(takeout);
     assert.equal(items.length, 1);
     assert.equal(items[0]?.platform, 'gemini');
     assert.equal(items[0]?.title, 'Explain how IndexedDB transactions commit automatically');
+    assert.equal(items[0]?.url, ''); // No fake gemini-xxxx URL
     assert.equal(items[0]?.createdAt, '2025-11-08T16:45:00.000Z');
     assert.match(items[0]?.snippet ?? '', /IndexedDB transactions/);
+    assert.match(items[0]?.previewText ?? '', /auto-commit/);
+    assert.doesNotMatch(items[0]?.previewText ?? '', /<p>/);
   });
 
   it('throws on unrecognized JSON payloads', () => {

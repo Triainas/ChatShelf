@@ -5,12 +5,19 @@ import { DEMO_CHATS } from '../data/demo-chats.ts';
 import { parseChatExport } from '../importers/index.ts';
 import { searchChats } from '../search/index.ts';
 import { createLocalChatStore } from '../storage/index.ts';
+import { ChatPreviewModal } from './components/ChatPreviewModal.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { ExportGuideModal } from './components/ExportGuideModal.tsx';
+import { InsightsPanel } from './components/InsightsPanel.tsx';
 import { PrivacyPreviewModal } from './components/PrivacyPreviewModal.tsx';
+import { ProjectExportModal } from './components/ProjectExportModal.tsx';
 import { ProjectManagerModal } from './components/ProjectManagerModal.tsx';
 
 const PAGE_SIZE = 50;
+const THEME_STORAGE_KEY = 'chatshelf-theme';
+
+type ThemeMode = 'light' | 'dark';
+type ActiveView = 'chats' | 'pinned' | 'insights';
 
 const PLATFORM_LABELS: Record<Platform, string> = {
   chatgpt: 'ChatGPT',
@@ -37,28 +44,56 @@ function normalizeTag(raw: string): string {
     .slice(0, 32);
 }
 
+function getInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'light';
+}
+
 export function App() {
   const store = useMemo(() => createLocalChatStore(), []);
   const classifier = useMemo(() => new MockBatchClassifier(), []);
 
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [projects, setProjects] = useState<ProjectCluster[]>([]);
+  const [activeView, setActiveView] = useState<ActiveView>('chats');
   const [selectedProject, setSelectedProject] = useState<string>('all');
   const [selectedPlatform, setSelectedPlatform] = useState<Platform | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  // Modals & popovers
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectCluster | null>(null);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [previewChat, setPreviewChat] = useState<ChatItem | null>(null);
+  const [exportProject, setExportProject] = useState<ProjectCluster | null>(null);
+  const [organizingChatId, setOrganizingChatId] = useState<string | null>(null);
   const [tagDraftByChat, setTagDraftByChat] = useState<Record<string, string>>({});
+
   const [isDragging, setIsDragging] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
 
   const refreshFromStore = useCallback(async () => {
     const [storedChats, storedProjects] = await Promise.all([
@@ -73,10 +108,9 @@ export function App() {
     void refreshFromStore();
   }, [refreshFromStore]);
 
-  // Reset pagination when filter or query changes
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [selectedProject, selectedPlatform, searchQuery]);
+  }, [activeView, selectedProject, selectedPlatform, searchQuery]);
 
   // Global Ctrl+K / Cmd+K shortcut
   useEffect(() => {
@@ -105,19 +139,25 @@ export function App() {
     return counts;
   }, [chats]);
 
-  const visibleChats = useMemo(
-    () =>
-      searchChats(chats, searchQuery, {
-        platform: selectedPlatform,
-        projectId: selectedProject,
-      }),
-    [chats, searchQuery, selectedPlatform, selectedProject]
-  );
+  const pinnedCount = useMemo(() => chats.filter((c) => c.starred).length, [chats]);
+
+  const visibleChats = useMemo(() => {
+    const base = activeView === 'pinned' ? chats.filter((c) => c.starred) : chats;
+    return searchChats(base, searchQuery, {
+      platform: selectedPlatform,
+      projectId: activeView === 'pinned' ? 'all' : selectedProject,
+    });
+  }, [chats, activeView, searchQuery, selectedPlatform, selectedProject]);
 
   const paginatedChats = useMemo(
     () => visibleChats.slice(0, visibleCount),
     [visibleChats, visibleCount]
   );
+
+  const exportProjectChats = useMemo(() => {
+    if (!exportProject) return [];
+    return chats.filter((c) => c.projectId === exportProject.id);
+  }, [chats, exportProject]);
 
   const runClustering = useCallback(
     async (itemsToCluster: readonly ChatItem[]) => {
@@ -126,7 +166,7 @@ export function App() {
       await store.applyClassificationResult(result);
       await refreshFromStore();
       setStatusMessage(
-        `Clustered ${itemsToCluster.length} chats into ${result.projects.length} smart projects locally.`
+        `Organized ${itemsToCluster.length} conversations into ${result.projects.length} projects locally.`
       );
     },
     [classifier, store, refreshFromStore]
@@ -145,6 +185,11 @@ export function App() {
     }
     await refreshFromStore();
     setStatusMessage('Deleted project. Its chats remain in All Conversations.');
+  };
+
+  const handleToggleStar = async (chat: ChatItem) => {
+    await store.updateChat({ ...chat, starred: !chat.starred });
+    await refreshFromStore();
   };
 
   const handleMoveChatToProject = async (chat: ChatItem, nextProjectId: string) => {
@@ -179,6 +224,7 @@ export function App() {
       await store.upsertChats(DEMO_CHATS.map((c) => ({ ...c, tags: [...c.tags] })));
       const allChats = await store.getAllChats();
       await runClustering(allChats);
+      setActiveView('chats');
       setSelectedProject('all');
       setSelectedPlatform('all');
     } catch (err) {
@@ -202,14 +248,13 @@ export function App() {
       }
       const allChats = await store.getAllChats();
       await runClustering(allChats);
-      setStatusMessage(
-        `Imported ${importedCount} chat(s) locally into IndexedDB and updated project clusters.`
-      );
+      setActiveView('chats');
+      setStatusMessage(`Added ${importedCount} conversation(s) locally into your browser.`);
     } catch (err) {
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'Could not parse file. Supported formats: ChatGPT JSON, Claude JSON, Gemini JSON, or Markdown.'
+          : 'Could not read that file. Supported: ChatGPT JSON, Claude JSON, Gemini JSON, or Markdown.'
       );
     } finally {
       setBusy(false);
@@ -222,13 +267,15 @@ export function App() {
   const handleClearAll = async () => {
     setBusy(true);
     setErrorMessage(null);
+    setMoreMenuOpen(false);
     try {
       await store.clearAll();
       await refreshFromStore();
+      setActiveView('chats');
       setSelectedProject('all');
       setSelectedPlatform('all');
       setSearchQuery('');
-      setStatusMessage('Cleared all local IndexedDB data.');
+      setStatusMessage('Cleared all local browser data.');
     } finally {
       setBusy(false);
     }
@@ -240,9 +287,15 @@ export function App() {
     void handleImportFiles(e.dataTransfer.files);
   };
 
+  const currentProjectObj =
+    activeView === 'chats' && selectedProject !== 'all'
+      ? projectsById.get(selectedProject)
+      : undefined;
+
   return (
     <div
       className="app-shell"
+      onClick={() => moreMenuOpen && setMoreMenuOpen(false)}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragging(true);
@@ -252,14 +305,16 @@ export function App() {
     >
       <header className="topbar">
         <div className="brand">
-          <div className="brand-logo" aria-hidden="true">
-            CS
+          <div className="brand-mark" aria-hidden="true">
+            📚
           </div>
           <div>
             <div className="brand-name">ChatShelf</div>
-            <div className="brand-sub">Local-First Cross-LLM Organizer</div>
+            <div className="brand-sub">Your local AI library</div>
           </div>
-          <span className="privacy-pill">100% Local · IndexedDB</span>
+          <span className="privacy-pill" title="All data lives only in your browser IndexedDB">
+            Private · Local-only
+          </span>
         </div>
 
         <div className="topbar-actions">
@@ -267,9 +322,9 @@ export function App() {
             type="button"
             className="search-trigger"
             onClick={() => setPaletteOpen(true)}
-            title="Open quick search (Ctrl+K)"
+            title="Quick search (Ctrl+K)"
           >
-            <span>Quick jump...</span>
+            <span>Search chats…</span>
             <kbd className="kbd">Ctrl+K</kbd>
           </button>
 
@@ -287,43 +342,73 @@ export function App() {
             disabled={busy}
             onClick={() => fileInputRef.current?.click()}
           >
-            Import Export
+            + Add Chats
           </button>
 
           <button
             type="button"
-            className="btn btn-secondary"
-            onClick={() => setGuideOpen(true)}
+            className="btn btn-ghost icon-btn"
+            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+            aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
           >
-            How to Export
+            {theme === 'light' ? '🌙' : '☀️'}
           </button>
 
-          {chats.length > 0 && (
-            <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setPrivacyOpen(true)}
-              >
-                Inspect AI Payload
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={busy}
-                onClick={() => void handleClearAll()}
-              >
-                Clear Local Data
-              </button>
-            </>
-          )}
+          <div className="menu-wrapper" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="btn btn-ghost icon-btn"
+              aria-label="More options"
+              onClick={() => setMoreMenuOpen((o) => !o)}
+            >
+              ⋯
+            </button>
+            {moreMenuOpen && (
+              <div className="dropdown-menu">
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setGuideOpen(true);
+                  }}
+                >
+                  How to get your files
+                </button>
+                {chats.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="dropdown-item"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setPrivacyOpen(true);
+                      }}
+                    >
+                      Inspect AI privacy payload
+                    </button>
+                    <button
+                      type="button"
+                      className="dropdown-item dropdown-item-danger"
+                      disabled={busy}
+                      onClick={() => void handleClearAll()}
+                    >
+                      Clear local data
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       {isDragging && (
         <div className="drop-overlay">
           <div className="drop-card">
-            Drop ChatGPT, Claude, Gemini JSON or Markdown exports here — processed 100% locally.
+            Drop your ChatGPT, Claude, Gemini JSON or Markdown files here — stays 100% on your
+            device.
           </div>
         </div>
       )}
@@ -331,20 +416,42 @@ export function App() {
       <div className="workspace">
         <aside className="sidebar">
           <div className="sidebar-section">
-            <div className="sidebar-label">Library</div>
+            <div className="sidebar-label">Browse</div>
             <button
               type="button"
-              className={`nav-item ${selectedProject === 'all' ? 'nav-item-active' : ''}`}
-              onClick={() => setSelectedProject('all')}
+              className={`nav-item ${
+                activeView === 'chats' && selectedProject === 'all' ? 'nav-item-active' : ''
+              }`}
+              onClick={() => {
+                setActiveView('chats');
+                setSelectedProject('all');
+              }}
             >
               <span>All Conversations</span>
               <span className="nav-count">{chats.length}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`nav-item ${activeView === 'pinned' ? 'nav-item-active' : ''}`}
+              onClick={() => setActiveView('pinned')}
+            >
+              <span>★ Pinned</span>
+              <span className="nav-count">{pinnedCount}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`nav-item ${activeView === 'insights' ? 'nav-item-active' : ''}`}
+              onClick={() => setActiveView('insights')}
+            >
+              <span>Insights &amp; Crossovers</span>
             </button>
           </div>
 
           <div className="sidebar-section">
             <div className="sidebar-label-row">
-              <div className="sidebar-label">Smart Projects ({projects.length})</div>
+              <div className="sidebar-label">Projects ({projects.length})</div>
               <button
                 type="button"
                 className="mini-btn"
@@ -352,20 +459,26 @@ export function App() {
                   setEditingProject(null);
                   setProjectModalOpen(true);
                 }}
-                title="Create a custom project"
               >
                 + New
               </button>
             </div>
             {projects.length === 0 ? (
-              <p className="sidebar-empty">Import chats, load demo data, or click + New.</p>
+              <p className="sidebar-empty">Add chats or click + New to start organizing.</p>
             ) : (
               projects.map((project) => (
                 <div key={project.id} className="nav-item-row">
                   <button
                     type="button"
-                    className={`nav-item ${selectedProject === project.id ? 'nav-item-active' : ''}`}
-                    onClick={() => setSelectedProject(project.id)}
+                    className={`nav-item ${
+                      activeView === 'chats' && selectedProject === project.id
+                        ? 'nav-item-active'
+                        : ''
+                    }`}
+                    onClick={() => {
+                      setActiveView('chats');
+                      setSelectedProject(project.id);
+                    }}
                     title={project.description}
                   >
                     <span className="nav-item-left">
@@ -395,7 +508,7 @@ export function App() {
           </div>
 
           <div className="sidebar-section">
-            <div className="sidebar-label">Platform</div>
+            <div className="sidebar-label">Source</div>
             <div className="chip-row">
               {PLATFORM_OPTIONS.map((platform) => (
                 <button
@@ -412,18 +525,41 @@ export function App() {
         </aside>
 
         <main className="main-pane">
-          {statusMessage && <div className="banner banner-info">{statusMessage}</div>}
-          {errorMessage && <div className="banner banner-error">{errorMessage}</div>}
+          {statusMessage && (
+            <div className="banner banner-info">
+              <span>{statusMessage}</span>
+              <button
+                type="button"
+                className="banner-close"
+                aria-label="Dismiss message"
+                onClick={() => setStatusMessage(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+          {errorMessage && (
+            <div className="banner banner-error">
+              <span>{errorMessage}</span>
+              <button
+                type="button"
+                className="banner-close"
+                aria-label="Dismiss error"
+                onClick={() => setErrorMessage(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           {chats.length === 0 ? (
             <section className="hero-empty">
-              <div className="hero-badge">Zero Backend · Runs Entirely in Your Browser</div>
-              <h1>Organize ChatGPT, Claude &amp; Gemini in Seconds</h1>
+              <div className="hero-badge">100% Private · Stored Only in Your Browser</div>
+              <h1>A calmer home for your AI conversations</h1>
               <p className="hero-desc">
-                Drop your exported <code>conversations.json</code> or Markdown files below.
-                ChatShelf clusters them into smart projects with tags, 1-line summaries, and instant{' '}
-                <kbd className="kbd">Ctrl+K</kbd> jump-back links—without uploading your chat
-                history to any server.
+                Drop your ChatGPT, Claude, Gemini, or Markdown files here to organize them into
+                clean projects, explore topic crossovers, and export ready-to-use packs back into
+                your favorite LLM.
               </p>
 
               <div className="hero-actions">
@@ -431,49 +567,63 @@ export function App() {
                   type="button"
                   className="btn btn-primary btn-lg"
                   disabled={busy}
-                  onClick={() => void handleLoadDemo()}
+                  onClick={() => fileInputRef.current?.click()}
                 >
-                  Load 12 Demo Chats
+                  + Add Your Chat Files
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-lg"
                   disabled={busy}
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => void handleLoadDemo()}
                 >
-                  Import Your JSON / Markdown
+                  Try with 12 Sample Chats
                 </button>
                 <button
                   type="button"
                   className="btn btn-ghost btn-lg"
                   onClick={() => setGuideOpen(true)}
                 >
-                  Where to Find My Files?
+                  How to get your files
                 </button>
               </div>
 
               <div className="feature-grid">
                 <div className="feature-card">
-                  <h3>1. Multi-Platform Adapters</h3>
-                  <p>Auto-detects ChatGPT, Claude, Gemini JSON, and Markdown exports.</p>
+                  <h3>All your LLMs, one calm shelf</h3>
+                  <p>Works with ChatGPT, Claude, Gemini Takeout JSON, and Markdown notes.</p>
                 </div>
                 <div className="feature-card">
-                  <h3>2. Minimal-Metadata Clustering</h3>
-                  <p>Only titles &amp; 280-char snippets are used for clustering—never full logs.</p>
+                  <h3>Bring categories back to your LLM</h3>
+                  <p>Export any project as a clean .md pack for ChatGPT/Claude Projects or NotebookLM.</p>
                 </div>
                 <div className="feature-card">
-                  <h3>3. Instant Ctrl+K Jump-Back</h3>
-                  <p>Preserves original conversation URLs and timestamps for fast recall.</p>
+                  <h3>Zero servers, zero lock-in</h3>
+                  <p>Everything stays in browser IndexedDB. Instant Ctrl+K recall anytime.</p>
                 </div>
               </div>
             </section>
+          ) : activeView === 'insights' ? (
+            <InsightsPanel
+              chats={chats}
+              projects={projects}
+              onSelectProject={(projectId) => {
+                setSelectedProject(projectId);
+                setActiveView('chats');
+              }}
+              onSelectTag={(tag) => {
+                setSearchQuery(tag);
+                setSelectedProject('all');
+                setActiveView('chats');
+              }}
+            />
           ) : (
             <>
               <div className="toolbar">
                 <input
                   type="search"
                   className="inline-search"
-                  placeholder="Filter visible chats by title, tag, or summary..."
+                  placeholder="Filter by title, topic, or #tag…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -483,20 +633,40 @@ export function App() {
                   disabled={busy}
                   onClick={() => void runClustering(chats)}
                 >
-                  Re-Cluster ({chats.length})
+                  Auto-Sort ({chats.length})
                 </button>
               </div>
 
-              {selectedProject !== 'all' && projectsById.get(selectedProject) && (
+              {activeView === 'pinned' && (
                 <div className="project-header">
-                  <h2>{projectsById.get(selectedProject)?.name}</h2>
-                  <p className="muted">{projectsById.get(selectedProject)?.description}</p>
+                  <h2>★ Pinned Conversations</h2>
+                  <p className="muted">Your starred chats for fast everyday reference.</p>
+                </div>
+              )}
+
+              {currentProjectObj && (
+                <div className="project-header-row">
+                  <div className="project-header">
+                    <h2>{currentProjectObj.name}</h2>
+                    <p className="muted">{currentProjectObj.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setExportProject(currentProjectObj)}
+                  >
+                    Use in Your LLM (.md) ↗
+                  </button>
                 </div>
               )}
 
               <div className="chat-list">
                 {visibleChats.length === 0 ? (
-                  <div className="empty-filter">No conversations match your current filter.</div>
+                  <div className="empty-filter">
+                    {activeView === 'pinned'
+                      ? 'No pinned conversations yet. Click ☆ on any chat card to pin it here.'
+                      : 'No conversations match your current filter.'}
+                  </div>
                 ) : (
                   <>
                     <div className="list-meta-bar">
@@ -504,96 +674,157 @@ export function App() {
                       {visibleChats.length === 1 ? '' : 's'}
                     </div>
                     {paginatedChats.map((chat) => {
+                      const project = chat.projectId ? projectsById.get(chat.projectId) : undefined;
+                      const isOrganizing = organizingChatId === chat.id;
                       const tagDraft = tagDraftByChat[chat.id] ?? '';
+
                       return (
                         <article key={chat.id} className="chat-card">
-                          <div className="chat-card-header">
+                          <div className="chat-card-top">
                             <div className="chat-card-meta">
-                              <span className={`platform-badge platform-${chat.platform}`}>
+                              <span className={`platform-dot-label platform-${chat.platform}`}>
+                                <span className="dot" />
                                 {PLATFORM_LABELS[chat.platform]}
                               </span>
-                              <select
-                                className="project-select"
-                                aria-label={`Move "${chat.title}" to project`}
-                                value={chat.projectId ?? ''}
-                                onChange={(e) => void handleMoveChatToProject(chat, e.target.value)}
-                              >
-                                <option value="">Unassigned</option>
-                                {projects.map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.name}
-                                  </option>
-                                ))}
-                              </select>
-                              {chat.locked && (
-                                <span
-                                  className="locked-badge"
-                                  title="Manually curated — preserved across Re-Cluster"
-                                >
-                                  Pinned
+                              {project && (
+                                <span className="project-pill">
+                                  <span
+                                    className="project-dot"
+                                    style={{ backgroundColor: project.color ?? '#64748B' }}
+                                  />
+                                  {project.name}
                                 </span>
                               )}
                               <span className="chat-date">{formatDate(chat.createdAt)}</span>
                             </div>
 
-                            {chat.url && (
-                              <a
-                                href={chat.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="jump-link"
+                            <div className="card-actions">
+                              <button
+                                type="button"
+                                className={`star-btn ${chat.starred ? 'star-btn-active' : ''}`}
+                                title={chat.starred ? 'Unpin conversation' : 'Pin conversation'}
+                                aria-label={chat.starred ? 'Unpin conversation' : 'Pin conversation'}
+                                onClick={() => void handleToggleStar(chat)}
                               >
-                                Jump back ↗
-                              </a>
-                            )}
-                          </div>
+                                {chat.starred ? '★' : '☆'}
+                              </button>
 
-                          <h3 className="chat-title">{chat.title}</h3>
-                          <p className="chat-summary">{chat.summary ?? chat.snippet}</p>
+                              <button
+                                type="button"
+                                className="card-action-link"
+                                onClick={() =>
+                                  setOrganizingChatId((prev) => (prev === chat.id ? null : chat.id))
+                                }
+                              >
+                                {isOrganizing ? 'Done' : 'Organize'}
+                              </button>
 
-                          <div className="tag-row">
-                            {chat.tags.map((tag) => (
-                              <span key={tag} className="tag-chip">
+                              {chat.url ? (
+                                <a
+                                  href={chat.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="jump-link"
+                                >
+                                  Open chat ↗
+                                </a>
+                              ) : (
                                 <button
                                   type="button"
-                                  className="tag-text-btn"
+                                  className="jump-link-btn"
+                                  onClick={() => setPreviewChat(chat)}
+                                >
+                                  Read preview
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <h3
+                            className="chat-title chat-title-clickable"
+                            onClick={() => setPreviewChat(chat)}
+                          >
+                            {chat.title}
+                          </h3>
+                          <p className="chat-summary">{chat.summary ?? chat.snippet}</p>
+
+                          {!isOrganizing && chat.tags.length > 0 && (
+                            <div className="tag-row">
+                              {chat.tags.map((tag) => (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  className="tag-quiet"
                                   onClick={() => setSearchQuery(tag)}
-                                  title={`Filter by #${tag}`}
                                 >
                                   #{tag}
                                 </button>
-                                <button
-                                  type="button"
-                                  className="tag-remove-btn"
-                                  aria-label={`Remove tag ${tag}`}
-                                  onClick={() => void handleRemoveTag(chat, tag)}
+                              ))}
+                            </div>
+                          )}
+
+                          {isOrganizing && (
+                            <div className="organize-drawer">
+                              <div className="organize-row">
+                                <label className="organize-label">
+                                  Project
+                                  <select
+                                    className="project-select"
+                                    value={chat.projectId ?? ''}
+                                    onChange={(e) =>
+                                      void handleMoveChatToProject(chat, e.target.value)
+                                    }
+                                  >
+                                    <option value="">Unassigned</option>
+                                    {projects.map((p) => (
+                                      <option key={p.id} value={p.id}>
+                                        {p.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                                {chat.locked && (
+                                  <span className="locked-badge">Protected from auto-sort</span>
+                                )}
+                              </div>
+
+                              <div className="tag-row">
+                                {chat.tags.map((tag) => (
+                                  <span key={tag} className="tag-chip">
+                                    <span>#{tag}</span>
+                                    <button
+                                      type="button"
+                                      className="tag-remove-btn"
+                                      aria-label={`Remove tag ${tag}`}
+                                      onClick={() => void handleRemoveTag(chat, tag)}
+                                    >
+                                      ×
+                                    </button>
+                                  </span>
+                                ))}
+                                <form
+                                  className="tag-add-form"
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    void handleAddTag(chat, tagDraft);
+                                  }}
                                 >
-                                  ×
-                                </button>
-                              </span>
-                            ))}
-                            <form
-                              className="tag-add-form"
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                void handleAddTag(chat, tagDraft);
-                              }}
-                            >
-                              <input
-                                type="text"
-                                className="tag-add-input"
-                                placeholder="+ tag"
-                                aria-label={`Add tag to ${chat.title}`}
-                                value={tagDraft}
-                                onChange={(e) =>
-                                  setTagDraftByChat((prev) => ({
-                                    ...prev,
-                                    [chat.id]: e.target.value,
-                                  }))
-                                }
-                              />
-                            </form>
-                          </div>
+                                  <input
+                                    type="text"
+                                    className="tag-add-input"
+                                    placeholder="+ add tag"
+                                    value={tagDraft}
+                                    onChange={(e) =>
+                                      setTagDraftByChat((prev) => ({
+                                        ...prev,
+                                        [chat.id]: e.target.value,
+                                      }))
+                                    }
+                                  />
+                                </form>
+                              </div>
+                            </div>
+                          )}
                         </article>
                       );
                     })}
@@ -605,7 +836,7 @@ export function App() {
                           className="btn btn-secondary"
                           onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
                         >
-                          Load {Math.min(PAGE_SIZE, visibleChats.length - visibleCount)} more (
+                          Show {Math.min(PAGE_SIZE, visibleChats.length - visibleCount)} more (
                           {visibleChats.length - visibleCount} remaining)
                         </button>
                       </div>
@@ -631,10 +862,7 @@ export function App() {
         chats={chats}
       />
 
-      <ExportGuideModal
-        open={guideOpen}
-        onClose={() => setGuideOpen(false)}
-      />
+      <ExportGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
 
       <ProjectManagerModal
         open={projectModalOpen}
@@ -642,6 +870,18 @@ export function App() {
         onClose={() => setProjectModalOpen(false)}
         onSave={handleSaveProject}
         onDelete={handleDeleteProject}
+      />
+
+      <ChatPreviewModal
+        chat={previewChat}
+        project={previewChat?.projectId ? projectsById.get(previewChat.projectId) : undefined}
+        onClose={() => setPreviewChat(null)}
+      />
+
+      <ProjectExportModal
+        project={exportProject}
+        chats={exportProjectChats}
+        onClose={() => setExportProject(null)}
       />
     </div>
   );

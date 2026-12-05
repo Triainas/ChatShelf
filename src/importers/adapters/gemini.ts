@@ -24,6 +24,7 @@ interface GeminiConversation {
   header?: string;
   products?: unknown[];
   time?: string | number;
+  safeHtmlItem?: Array<{ html?: string }>;
   url?: string;
   createTime?: string | number;
   createdAt?: string | number;
@@ -61,6 +62,32 @@ function isGeminiTakeoutActivity(item: Record<string, unknown>): boolean {
     return false;
   }
   return !isTakeoutNoiseTitle(item.title);
+}
+
+function stripHtmlToPlainText(html: string): string {
+  return html
+    .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6])\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function extractSafeHtmlPreview(items: Array<{ html?: string }> | undefined): string | undefined {
+  if (!Array.isArray(items) || items.length === 0) return undefined;
+  const combined = items
+    .map((entry) => (typeof entry?.html === 'string' ? stripHtmlToPlainText(entry.html) : ''))
+    .filter((text) => text.length > 0)
+    .join('\n\n')
+    .trim();
+  if (combined.length === 0) return undefined;
+  return combined.length > 2400 ? `${combined.slice(0, 2399).trimEnd()}…` : combined;
 }
 
 function isGeminiConversation(item: unknown): item is GeminiConversation {
@@ -155,19 +182,25 @@ export const geminiAdapter: ChatImportAdapter = {
         options?.fallbackDate
       );
 
-      const rawId =
+      const explicitId =
         typeof raw.id === 'string' && raw.id.trim().length > 0
           ? raw.id.trim()
           : typeof raw.conversationId === 'string' && raw.conversationId.trim().length > 0
             ? raw.conversationId.trim()
-            : deterministicId('gemini', `${rawTitleStr ?? title}:${createdAt}`);
+            : undefined;
 
+      const rawId = explicitId ?? deterministicId('gemini', `${rawTitleStr ?? title}:${createdAt}`);
+
+      // Only construct a direct jump-back URL when a real URL or real conversation ID exists.
+      // Google Takeout MyActivity.json omits Gemini chat IDs, so leaving url empty avoids broken links.
       const url =
         typeof raw.url === 'string' && raw.url.trim().length > 0
           ? raw.url.trim()
           : typeof raw.titleUrl === 'string' && raw.titleUrl.trim().length > 0
             ? raw.titleUrl.trim()
-            : `https://gemini.google.com/app/${encodeURIComponent(rawId)}`;
+            : explicitId
+              ? `https://gemini.google.com/app/${encodeURIComponent(explicitId)}`
+              : '';
 
       const extractedSnippet = extractGeminiSnippet(raw, options?.maxSnippetLength);
       const snippet =
@@ -177,7 +210,9 @@ export const geminiAdapter: ChatImportAdapter = {
             ? truncateSnippet(rawTitleStr, options?.maxSnippetLength)
             : '';
 
-      items.push({
+      const previewText = extractSafeHtmlPreview(raw.safeHtmlItem);
+
+      const item: ChatItem = {
         id: rawId,
         platform: 'gemini',
         title,
@@ -185,7 +220,12 @@ export const geminiAdapter: ChatImportAdapter = {
         snippet,
         createdAt,
         tags: [],
-      });
+      };
+      if (previewText) {
+        item.previewText = previewText;
+      }
+
+      items.push(item);
     }
 
     return items;
