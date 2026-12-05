@@ -24,6 +24,8 @@ export interface ChatItem {
   projectId?: string;
   tags: string[];
   summary?: string;
+  /** When true, manual project/tag edits are preserved across auto re-clustering. */
+  locked?: boolean;
 }
 
 /**

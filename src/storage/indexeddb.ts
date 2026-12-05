@@ -90,6 +90,13 @@ export class IndexedDBChatStore implements LocalChatStore {
     });
   }
 
+  async updateChat(item: ChatItem): Promise<void> {
+    const db = await this.getDb();
+    await runTransaction(db, STORE_CHATS, 'readwrite', (tx) => {
+      tx.objectStore(STORE_CHATS).put({ ...item, tags: [...item.tags] });
+    });
+  }
+
   async getAllChats(): Promise<ChatItem[]> {
     const db = await this.getDb();
     const items = await runTransaction(db, STORE_CHATS, 'readonly', (tx) =>
@@ -116,6 +123,21 @@ export class IndexedDBChatStore implements LocalChatStore {
     });
   }
 
+  async deleteProject(projectId: string): Promise<void> {
+    const existingChats = await this.getAllChats();
+    const db = await this.getDb();
+    await runTransaction(db, [STORE_CHATS, STORE_PROJECTS], 'readwrite', (tx) => {
+      tx.objectStore(STORE_PROJECTS).delete(projectId);
+      const chatStore = tx.objectStore(STORE_CHATS);
+      for (const chat of existingChats) {
+        if (chat.projectId === projectId) {
+          const { projectId: _removed, ...rest } = chat;
+          chatStore.put(rest);
+        }
+      }
+    });
+  }
+
   async getAllProjects(): Promise<ProjectCluster[]> {
     const db = await this.getDb();
     return runTransaction(db, STORE_PROJECTS, 'readonly', (tx) =>
@@ -124,14 +146,30 @@ export class IndexedDBChatStore implements LocalChatStore {
   }
 
   async applyClassificationResult(result: BatchClassificationResult): Promise<void> {
-    const existingChats = await this.getAllChats();
+    const [existingChats, existingProjects] = await Promise.all([
+      this.getAllChats(),
+      this.getAllProjects(),
+    ]);
     const updatedChats = applyClassificationToItems(existingChats, result);
+
+    // Keep any existing custom project still referenced by a locked chat
+    const mergedProjects = new Map<string, ProjectCluster>(
+      result.projects.map((p) => [p.id, p])
+    );
+    const lockedProjectIds = new Set(
+      updatedChats.filter((c) => c.locked && c.projectId).map((c) => c.projectId!)
+    );
+    for (const proj of existingProjects) {
+      if (lockedProjectIds.has(proj.id) && !mergedProjects.has(proj.id)) {
+        mergedProjects.set(proj.id, proj);
+      }
+    }
 
     const db = await this.getDb();
     await runTransaction(db, [STORE_CHATS, STORE_PROJECTS], 'readwrite', (tx) => {
       const projectStore = tx.objectStore(STORE_PROJECTS);
       projectStore.clear();
-      for (const project of result.projects) {
+      for (const project of mergedProjects.values()) {
         projectStore.put(project);
       }
 

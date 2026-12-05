@@ -34,13 +34,33 @@ interface GeminiConversation {
   prompt?: string;
 }
 
+const TAKEOUT_NOISE_PATTERNS: readonly RegExp[] = [
+  /^cleared previous feedback$/i,
+  /^gave (positive |negative )?feedback/i,
+  /^rated /i,
+  /^deleted /i,
+  /^used gemini/i,
+  /^visited gemini/i,
+  /^opened gemini/i,
+  /^shared a /i,
+  /^created a public link/i,
+];
+
+function isTakeoutNoiseTitle(title: string): boolean {
+  const trimmed = title.trim();
+  return TAKEOUT_NOISE_PATTERNS.some((pattern) => pattern.test(trimmed));
+}
+
 function isGeminiTakeoutActivity(item: Record<string, unknown>): boolean {
   const header = typeof item.header === 'string' ? item.header.toLowerCase() : '';
   const hasGeminiHeader = header.includes('gemini');
   const hasGeminiProduct =
     Array.isArray(item.products) &&
     item.products.some((p) => typeof p === 'string' && p.toLowerCase().includes('gemini'));
-  return (hasGeminiHeader || hasGeminiProduct) && typeof item.title === 'string';
+  if (!(hasGeminiHeader || hasGeminiProduct) || typeof item.title !== 'string') {
+    return false;
+  }
+  return !isTakeoutNoiseTitle(item.title);
 }
 
 function isGeminiConversation(item: unknown): item is GeminiConversation {

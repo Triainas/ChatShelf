@@ -120,4 +120,19 @@ describe('Batch Classification Prompt, Schema & MockClassifier', () => {
       /Invalid BatchClassificationResult/
     );
   });
+
+  it('does not repeat Title: Title in summary when snippet equals title (e.g. Takeout prompts)', async () => {
+    const classifier = new MockBatchClassifier();
+    const item: ChatItem = {
+      id: 'takeout-1',
+      platform: 'gemini',
+      title: 'What could be good names for the app',
+      url: 'https://gemini.google.com/app/takeout-1',
+      snippet: 'What could be good names for the app',
+      createdAt: '2026-12-05T10:00:00.000Z',
+      tags: [],
+    };
+    const result = await classifier.classifyBatch([item]);
+    assert.equal(result.assignments[0]?.summary, 'What could be good names for the app');
+  });
 });

@@ -6,9 +6,11 @@ import type { BatchClassificationResult, ChatItem, ProjectCluster } from '../cor
  */
 export interface LocalChatStore {
   upsertChats(items: ChatItem[]): Promise<void>;
+  updateChat(item: ChatItem): Promise<void>;
   getAllChats(): Promise<ChatItem[]>;
   getChatById(id: string): Promise<ChatItem | undefined>;
   upsertProjects(projects: ProjectCluster[]): Promise<void>;
+  deleteProject(projectId: string): Promise<void>;
   getAllProjects(): Promise<ProjectCluster[]>;
   applyClassificationResult(result: BatchClassificationResult): Promise<void>;
   clearAll(): Promise<void>;
