@@ -135,4 +135,32 @@ describe('Batch Classification Prompt, Schema & MockClassifier', () => {
     const result = await classifier.classifyBatch([item]);
     assert.equal(result.assignments[0]?.summary, 'What could be good names for the app');
   });
+
+  it('handles ultra-short 1-3 character prompts without failing schema minLength(4)', async () => {
+    const classifier = new MockBatchClassifier();
+    const shortItems: ChatItem[] = [
+      {
+        id: 'short-1',
+        platform: 'gemini',
+        title: 'ok',
+        url: 'https://gemini.google.com/app/short-1',
+        snippet: 'ok',
+        createdAt: '2026-12-05T10:00:00.000Z',
+        tags: [],
+      },
+      {
+        id: 'short-2',
+        platform: 'gemini',
+        title: '?',
+        url: 'https://gemini.google.com/app/short-2',
+        snippet: '?',
+        createdAt: '2026-12-05T10:01:00.000Z',
+        tags: [],
+      },
+    ];
+    const result = await classifier.classifyBatch(shortItems);
+    assert.equal(result.assignments.length, 2);
+    assert.ok((result.assignments[0]?.summary.length ?? 0) >= 4);
+    assert.ok((result.assignments[1]?.summary.length ?? 0) >= 4);
+  });
 });

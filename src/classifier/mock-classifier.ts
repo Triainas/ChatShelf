@@ -99,18 +99,28 @@ function extractTags(text: string, bucketId: string, matchedKeywords: string[]):
 function buildOneLineSummary(title: string, snippet: string): string {
   const cleanTitle = title.replace(/[\r\n]+/g, ' ').trim();
   const cleanSnippet = snippet.replace(/[\r\n]+/g, ' ').trim();
+
+  let candidate: string;
   if (cleanSnippet.length === 0) {
-    return truncateSnippet(`Discussion about ${cleanTitle}.`, 160);
+    candidate = cleanTitle.length > 0 ? `Discussion about ${cleanTitle}.` : 'Untitled conversation.';
+  } else {
+    const normalizedTitle = cleanTitle.replace(/…$/, '').toLowerCase();
+    const normalizedSnippet = cleanSnippet.toLowerCase();
+    if (
+      normalizedSnippet === normalizedTitle ||
+      (normalizedTitle.length >= 8 && normalizedSnippet.startsWith(normalizedTitle))
+    ) {
+      candidate = cleanSnippet;
+    } else {
+      candidate = `${cleanTitle}: ${cleanSnippet}`;
+    }
   }
-  const normalizedTitle = cleanTitle.replace(/…$/, '').toLowerCase();
-  const normalizedSnippet = cleanSnippet.toLowerCase();
-  if (
-    normalizedSnippet === normalizedTitle ||
-    (normalizedTitle.length >= 8 && normalizedSnippet.startsWith(normalizedTitle))
-  ) {
-    return truncateSnippet(cleanSnippet, 160);
+
+  if (candidate.length < 4) {
+    candidate = `Short prompt: "${candidate}"`;
   }
-  return truncateSnippet(`${cleanTitle}: ${cleanSnippet}`, 160);
+
+  return truncateSnippet(candidate, 160);
 }
 
 /**
