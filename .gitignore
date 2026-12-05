@@ -14,9 +14,9 @@ coverage/
 *.local
 
 # Real user chat exports & local data dumps (NEVER commit real chat histories)
-exports/
-data/
-local-data/
+/exports/
+/data/
+/local-data/
 *.export.json
 *.export.md
 conversations.json
