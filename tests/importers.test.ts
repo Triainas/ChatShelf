@@ -151,6 +151,25 @@ describe('ChatShelf Importers (Sanitized Mock Fixtures)', () => {
     assert.doesNotMatch(items[0]?.previewText ?? '', /<p>/);
   });
 
+  it('parses quick-capture sidebar grabs and preserves real direct ChatGPT, Claude, and Gemini URLs', () => {
+    const payload = {
+      source: 'chatshelf-quick-capture',
+      items: [
+        { title: 'Docker Build Tips', url: 'https://chatgpt.com/c/abc12345' },
+        { title: 'Cold Brew Branding', url: 'https://gemini.google.com/app/9f8e7d6c5b4a' },
+        { title: 'React Hooks Guide', url: 'https://claude.ai/chat/uuid-9999' },
+      ],
+    };
+    const items = parseChatExport(payload);
+    assert.equal(items.length, 3);
+    assert.equal(items[0]?.platform, 'chatgpt');
+    assert.equal(items[0]?.url, 'https://chatgpt.com/c/abc12345');
+    assert.equal(items[1]?.platform, 'gemini');
+    assert.equal(items[1]?.url, 'https://gemini.google.com/app/9f8e7d6c5b4a');
+    assert.equal(items[2]?.platform, 'claude');
+    assert.equal(items[2]?.url, 'https://claude.ai/chat/uuid-9999');
+  });
+
   it('throws on unrecognized JSON payloads', () => {
     assert.throws(() => parseChatExport({ unrelated: true }), /Unsupported or unrecognized/);
   });

@@ -3,12 +3,14 @@ import { chatgptAdapter } from './adapters/chatgpt.ts';
 import { claudeAdapter } from './adapters/claude.ts';
 import { geminiAdapter } from './adapters/gemini.ts';
 import { markdownAdapter } from './adapters/markdown.ts';
+import { quickCaptureAdapter } from './adapters/quick-capture.ts';
 import type { ChatImportAdapter, ImportOptions } from './types.ts';
 
 export type { ChatImportAdapter, ImportOptions } from './types.ts';
-export { chatgptAdapter, claudeAdapter, geminiAdapter, markdownAdapter };
+export { chatgptAdapter, claudeAdapter, geminiAdapter, markdownAdapter, quickCaptureAdapter };
 
 const DEFAULT_ADAPTERS: readonly ChatImportAdapter[] = [
+  quickCaptureAdapter,
   chatgptAdapter,
   claudeAdapter,
   geminiAdapter,

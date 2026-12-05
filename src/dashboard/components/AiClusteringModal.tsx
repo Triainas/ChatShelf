@@ -168,8 +168,28 @@ export function AiClusteringModal({
               required
             />
             <span className="muted" style={{ fontWeight: 400 }}>
-              Saved only in your browser&apos;s localStorage. Sent directly to{' '}
+              Saved only in your browser&apos;s localStorage (never on any server, never shared with
+              other users). Sent directly to{' '}
               {provider === 'gemini' ? 'generativelanguage.googleapis.com' : 'api.openai.com'}.
+              {apiKey.trim().length > 0 && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="jump-link-btn"
+                    onClick={() => {
+                      setApiKey('');
+                      try {
+                        localStorage.removeItem(`${KEY_STORAGE_PREFIX}${provider}`);
+                      } catch {
+                        // Ignore storage errors
+                      }
+                    }}
+                  >
+                    Forget saved key
+                  </button>
+                </>
+              )}
             </span>
           </label>
 
