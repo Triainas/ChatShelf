@@ -9,7 +9,8 @@ interface HeuristicBucket {
   name: string;
   description: string;
   color: string;
-  keywords: string[];
+  /** Whole-word keywords/phrases (ASCII or Unicode). */
+  keywords: Array<{ term: string; tag?: string }>;
 }
 
 const DEFAULT_BUCKETS: readonly HeuristicBucket[] = [
@@ -17,57 +18,222 @@ const DEFAULT_BUCKETS: readonly HeuristicBucket[] = [
     id: 'frontend-ui',
     name: 'Frontend & UI',
     description: 'Web interfaces, CSS layouts, Chrome extensions, and component architecture.',
-    color: '#3B82F6',
-    keywords: ['react', 'css', 'html', 'ui', 'chrome', 'extension', 'manifest', 'tailwind', 'dom', 'ctrl+k'],
+    color: '#2563EB',
+    keywords: [
+      { term: 'react' },
+      { term: 'css' },
+      { term: 'html' },
+      { term: 'ui' },
+      { term: 'ux' },
+      { term: 'chrome' },
+      { term: 'extension' },
+      { term: 'manifest' },
+      { term: 'tailwind' },
+      { term: 'dom' },
+      { term: 'ctrl+k', tag: 'ctrl-k' },
+      { term: 'frontend' },
+      { term: 'dashboard' },
+      { term: 'javascript' },
+      { term: 'typescript' },
+      { term: 'vite' },
+      { term: 'nextjs', tag: 'nextjs' },
+    ],
   },
   {
     id: 'backend-data',
     name: 'Backend & Data',
     description: 'APIs, databases, SQL tuning, schemas, and server-side architecture.',
-    color: '#10B981',
-    keywords: ['sql', 'postgres', 'database', 'api', 'indexeddb', 'schema', 'query', 'backend', 'cache', 'redis'],
+    color: '#059669',
+    keywords: [
+      { term: 'sql' },
+      { term: 'postgres' },
+      { term: 'postgresql', tag: 'postgres' },
+      { term: 'database' },
+      { term: 'api' },
+      { term: 'indexeddb' },
+      { term: 'sqlite' },
+      { term: 'schema' },
+      { term: 'query' },
+      { term: 'backend' },
+      { term: 'cache' },
+      { term: 'redis' },
+      { term: 'python' },
+      { term: 'node' },
+      { term: 'server' },
+    ],
   },
   {
     id: 'ai-llm-tooling',
     name: 'AI & LLM Tooling',
     description: 'Prompt engineering, structured outputs, embeddings, and AI workflows.',
-    color: '#8B5CF6',
-    keywords: ['llm', 'prompt', 'json', 'embedding', 'claude', 'chatgpt', 'gemini', 'agent', 'token', 'rag'],
+    color: '#7C3AED',
+    keywords: [
+      { term: 'llm' },
+      { term: 'prompt' },
+      { term: 'prompts', tag: 'prompt' },
+      { term: 'embedding' },
+      { term: 'embeddings', tag: 'embedding' },
+      { term: 'agent' },
+      { term: 'agents', tag: 'agent' },
+      { term: 'rag' },
+      { term: 'fine-tuning', tag: 'fine-tuning' },
+      { term: 'openai' },
+      { term: 'anthropic' },
+      { term: 'ollama' },
+      { term: 'mcp' },
+      { term: 'structured output', tag: 'structured-output' },
+      { term: 'json schema', tag: 'json-schema' },
+      { term: 'token' },
+      { term: 'tokens', tag: 'token' },
+    ],
   },
   {
     id: 'devops-infra',
     name: 'DevOps & Infrastructure',
     description: 'CI/CD pipelines, Docker, Linux, Git workflows, and cloud deployments.',
-    color: '#F59E0B',
-    keywords: ['docker', 'git', 'github', 'ci', 'deploy', 'linux', 'bash', 'kubernetes', 'terraform', 'aws'],
+    color: '#D97706',
+    keywords: [
+      { term: 'docker' },
+      { term: 'git' },
+      { term: 'github' },
+      { term: 'ci' },
+      { term: 'deploy' },
+      { term: 'deployment', tag: 'deploy' },
+      { term: 'linux' },
+      { term: 'bash' },
+      { term: 'kubernetes' },
+      { term: 'terraform' },
+      { term: 'aws' },
+      { term: 'vercel' },
+      { term: 'nginx' },
+      { term: 'codespaces' },
+    ],
   },
   {
-    id: 'product-writing',
-    name: 'Product & Writing',
-    description: 'Specs, roadmaps, documentation, emails, and communication drafts.',
-    color: '#EC4899',
-    keywords: ['roadmap', 'spec', 'prd', 'email', 'blog', 'draft', 'pitch', 'docs', 'readme', 'launch'],
+    id: 'business-marketing',
+    name: 'Business & Branding',
+    description: 'Brand naming, logos, launches, marketing strategy, and startup ideas.',
+    color: '#DB2777',
+    keywords: [
+      { term: 'brand' },
+      { term: 'branding', tag: 'brand' },
+      { term: 'logo' },
+      { term: 'launch' },
+      { term: 'marketing' },
+      { term: 'startup' },
+      { term: 'company' },
+      { term: 'beverage' },
+      { term: 'product' },
+      { term: 'customer' },
+      { term: 'customers', tag: 'customer' },
+      { term: 'reddit' },
+      { term: 'pitch' },
+      { term: 'names', tag: 'naming' },
+      { term: 'roadmap' },
+      { term: 'prd' },
+      { term: 'μάρκετινγκ', tag: 'marketing' },
+      { term: 'επιχείρηση', tag: 'business' },
+      { term: 'λογότυπο', tag: 'logo' },
+    ],
+  },
+  {
+    id: 'finance-investing',
+    name: 'Finance & Investing',
+    description: 'Markets, investments, budgets, pricing, taxes, and financial modeling.',
+    color: '#65A30D',
+    keywords: [
+      { term: 'investment' },
+      { term: 'investments', tag: 'investment' },
+      { term: 'investing', tag: 'investment' },
+      { term: 'market' },
+      { term: 'markets', tag: 'market' },
+      { term: 'stocks', tag: 'stocks' },
+      { term: 'etf' },
+      { term: 'portfolio' },
+      { term: 'budget' },
+      { term: 'tax' },
+      { term: 'taxes', tag: 'tax' },
+      { term: 'pricing' },
+      { term: 'invoice' },
+      { term: 'finance' },
+      { term: 'spreadsheet' },
+      { term: 'runway' },
+      { term: 'crypto' },
+      { term: 'επένδυση', tag: 'investment' },
+      { term: 'επενδύσεις', tag: 'investment' },
+      { term: 'χρηματιστήριο', tag: 'stocks' },
+    ],
+  },
+  {
+    id: 'content-video',
+    name: 'Content, Writing & Video',
+    description: 'Video scripts, copywriting, blog posts, emails, and creative storytelling.',
+    color: '#E11D48',
+    keywords: [
+      { term: 'video' },
+      { term: 'script' },
+      { term: 'shot-by-shot', tag: 'video-script' },
+      { term: 'youtube' },
+      { term: 'blog' },
+      { term: 'article' },
+      { term: 'email' },
+      { term: 'draft' },
+      { term: 'copywriting' },
+      { term: 'story' },
+      { term: 'translate' },
+      { term: 'translation', tag: 'translation' },
+      { term: 'βίντεο', tag: 'video' },
+      { term: 'σενάριο', tag: 'script' },
+      { term: 'κείμενο', tag: 'writing' },
+      { term: 'άρθρο', tag: 'article' },
+    ],
   },
   {
     id: 'career-learning',
     name: 'Career & Learning',
-    description: 'Interview prep, study plans, algorithms, and skill development.',
-    color: '#06B6D4',
-    keywords: ['interview', 'resume', 'algorithm', 'study', 'learn', 'book', 'course', 'career', 'system design'],
+    description: 'Courses, interview prep, study plans, algorithms, and skill development.',
+    color: '#0891B2',
+    keywords: [
+      { term: 'interview' },
+      { term: 'resume' },
+      { term: 'cv' },
+      { term: 'algorithm' },
+      { term: 'study' },
+      { term: 'learn' },
+      { term: 'learning', tag: 'learning' },
+      { term: 'book' },
+      { term: 'course' },
+      { term: 'coursera' },
+      { term: 'career' },
+      { term: 'system design', tag: 'system-design' },
+      { term: 'quiz' },
+      { term: 'μάθημα', tag: 'learning' },
+      { term: 'συνέντευξη', tag: 'interview' },
+    ],
   },
   {
-    id: 'finance-ops',
-    name: 'Finance & Operations',
-    description: 'Budgets, pricing, taxes, spreadsheets, and personal finance.',
-    color: '#84CC16',
-    keywords: ['budget', 'tax', 'pricing', 'invoice', 'finance', 'spreadsheet', 'cost', 'runway'],
-  },
-  {
-    id: 'personal-life',
-    name: 'Personal & Planning',
+    id: 'personal-lifestyle',
+    name: 'Personal, Travel & Health',
     description: 'Travel itineraries, fitness, recipes, and everyday planning.',
-    color: '#F97316',
-    keywords: ['travel', 'trip', 'flight', 'recipe', 'workout', 'fitness', 'itinerary', 'hotel'],
+    color: '#EA580C',
+    keywords: [
+      { term: 'travel' },
+      { term: 'trip' },
+      { term: 'flight' },
+      { term: 'hotel' },
+      { term: 'itinerary' },
+      { term: 'recipe' },
+      { term: 'cook' },
+      { term: 'cooking', tag: 'cooking' },
+      { term: 'workout' },
+      { term: 'fitness' },
+      { term: 'kettlebell' },
+      { term: 'gym' },
+      { term: 'health' },
+      { term: 'ταξίδι', tag: 'travel' },
+      { term: 'συνταγή', tag: 'recipe' },
+      { term: 'προπόνηση', tag: 'fitness' },
+    ],
   },
   {
     id: 'general-research',
@@ -78,22 +244,24 @@ const DEFAULT_BUCKETS: readonly HeuristicBucket[] = [
   },
 ];
 
-function extractTags(text: string, bucketId: string, matchedKeywords: string[]): string[] {
-  const tags = new Set<string>();
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
-  for (const kw of matchedKeywords) {
-    const slug = kw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    if (slug.length >= 2 && slug.length <= 32) {
-      tags.add(slug);
-    }
-    if (tags.size >= 3) break;
-  }
+/**
+ * Unicode-aware whole-word match so "rag" does NOT match "beverage" and "ui" does NOT match "fluid".
+ */
+function matchesWholeWord(haystack: string, term: string): boolean {
+  const escaped = escapeRegex(term);
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
+  return pattern.test(haystack);
+}
 
-  if (tags.size === 0) {
-    tags.add(bucketId);
-  }
-
-  return Array.from(tags).slice(0, 4);
+function toTagSlug(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 function buildOneLineSummary(title: string, snippet: string): string {
@@ -124,8 +292,8 @@ function buildOneLineSummary(title: string, snippet: string): string {
 }
 
 /**
- * Deterministic, offline-only classifier for local testing and development
- * before wiring a live LLM API provider.
+ * Deterministic, offline-only classifier using whole-word matching and multi-topic
+ * secondary tagging so Subject Crossovers work out of the box before connecting a live LLM.
  */
 export class MockBatchClassifier implements BatchClassifier {
   readonly name = 'mock-heuristic-classifier';
@@ -143,32 +311,55 @@ export class MockBatchClassifier implements BatchClassifier {
     const assignments: BatchClassificationResult['assignments'] = [];
 
     for (const item of projected) {
-      const haystack = `${item.title} ${item.snippet}`.toLowerCase();
-      let bestBucket: HeuristicBucket = DEFAULT_BUCKETS[DEFAULT_BUCKETS.length - 1]!;
-      let bestMatches: string[] = [];
+      const haystack = `${item.title} ${item.snippet}`;
+      const scoredBuckets: Array<{ bucket: HeuristicBucket; tags: string[] }> = [];
 
       for (const bucket of DEFAULT_BUCKETS) {
         if (bucket.keywords.length === 0) continue;
-        const matches = bucket.keywords.filter((kw) => haystack.includes(kw));
-        if (matches.length > bestMatches.length) {
-          bestMatches = matches;
-          bestBucket = bucket;
+        const matchedTags: string[] = [];
+        for (const kw of bucket.keywords) {
+          if (matchesWholeWord(haystack, kw.term)) {
+            const slug = toTagSlug(kw.tag ?? kw.term);
+            if (slug.length >= 2 && slug.length <= 32 && !matchedTags.includes(slug)) {
+              matchedTags.push(slug);
+            }
+          }
+        }
+        if (matchedTags.length > 0) {
+          scoredBuckets.push({ bucket, tags: matchedTags });
         }
       }
 
-      if (!usedBuckets.has(bestBucket.id)) {
-        usedBuckets.set(bestBucket.id, {
-          id: bestBucket.id,
-          name: bestBucket.name,
-          description: bestBucket.description,
-          color: bestBucket.color,
+      scoredBuckets.sort((a, b) => b.tags.length - a.tags.length);
+
+      const primary = scoredBuckets[0]?.bucket ?? DEFAULT_BUCKETS[DEFAULT_BUCKETS.length - 1]!;
+      const secondary = scoredBuckets[1];
+
+      if (!usedBuckets.has(primary.id)) {
+        usedBuckets.set(primary.id, {
+          id: primary.id,
+          name: primary.name,
+          description: primary.description,
+          color: primary.color,
         });
+      }
+
+      // Include primary matched tags + 1 secondary cross-domain tag when a chat bridges 2 topics
+      const combinedTags = new Set<string>();
+      for (const t of (scoredBuckets[0]?.tags ?? []).slice(0, 3)) {
+        combinedTags.add(t);
+      }
+      if (secondary && secondary.tags[0] && combinedTags.size < 4) {
+        combinedTags.add(secondary.tags[0]);
+      }
+      if (combinedTags.size === 0) {
+        combinedTags.add(primary.id);
       }
 
       assignments.push({
         chatId: item.id,
-        projectId: bestBucket.id,
-        tags: extractTags(haystack, bestBucket.id, bestMatches),
+        projectId: primary.id,
+        tags: Array.from(combinedTags).slice(0, 4),
         summary: buildOneLineSummary(item.title, item.snippet),
       });
     }
@@ -192,7 +383,7 @@ export class MockBatchClassifier implements BatchClassifier {
 
 /**
  * Pure helper that merges a validated `BatchClassificationResult` back onto `ChatItem[]`
- * while strictly preserving `url`, `createdAt`, `platform`, `title`, and `snippet`.
+ * while strictly preserving `url`, `createdAt`, `platform`, `title`, `snippet`, and locked edits.
  */
 export function applyClassificationToItems(
   items: readonly ChatItem[],

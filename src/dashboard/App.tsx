@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MockBatchClassifier } from '../classifier/mock-classifier.ts';
-import type { ChatItem, Platform, ProjectCluster } from '../core/models.ts';
+import type {
+  BatchClassificationResult,
+  ChatItem,
+  Platform,
+  ProjectCluster,
+} from '../core/models.ts';
 import { DEMO_CHATS } from '../data/demo-chats.ts';
 import { parseChatExport } from '../importers/index.ts';
 import { searchChats } from '../search/index.ts';
 import { createLocalChatStore } from '../storage/index.ts';
+import { AiClusteringModal } from './components/AiClusteringModal.tsx';
 import { ChatPreviewModal } from './components/ChatPreviewModal.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { ExportGuideModal } from './components/ExportGuideModal.tsx';
@@ -76,6 +82,7 @@ export function App() {
   const [editingProject, setEditingProject] = useState<ProjectCluster | null>(null);
   const [previewChat, setPreviewChat] = useState<ChatItem | null>(null);
   const [exportProject, setExportProject] = useState<ProjectCluster | null>(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [organizingChatId, setOrganizingChatId] = useState<string | null>(null);
   const [tagDraftByChat, setTagDraftByChat] = useState<Record<string, string>>({});
 
@@ -171,6 +178,20 @@ export function App() {
     },
     [classifier, store, refreshFromStore]
   );
+
+  const handleApplyAiResult = async (result: BatchClassificationResult, count: number) => {
+    // Merge new AI projects with existing projects so untouched chats keep their projects
+    const mergedProjects = new Map<string, ProjectCluster>(projects.map((p) => [p.id, p]));
+    for (const proj of result.projects) {
+      mergedProjects.set(proj.id, proj);
+    }
+    await store.applyClassificationResult({
+      projects: Array.from(mergedProjects.values()),
+      assignments: result.assignments,
+    });
+    await refreshFromStore();
+    setStatusMessage(`AI-sorted ${count} conversations into smart projects.`);
+  };
 
   const handleSaveProject = async (project: ProjectCluster) => {
     await store.upsertProjects([project]);
@@ -633,7 +654,15 @@ export function App() {
                   disabled={busy}
                   onClick={() => void runClustering(chats)}
                 >
-                  Auto-Sort ({chats.length})
+                  Quick Sort ({chats.length})
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={() => setAiModalOpen(true)}
+                >
+                  ✨ Smart AI Sort
                 </button>
               </div>
 
@@ -882,6 +911,14 @@ export function App() {
         project={exportProject}
         chats={exportProjectChats}
         onClose={() => setExportProject(null)}
+      />
+
+      <AiClusteringModal
+        open={aiModalOpen}
+        chats={chats}
+        projects={projects}
+        onClose={() => setAiModalOpen(false)}
+        onApplyResult={handleApplyAiResult}
       />
     </div>
   );

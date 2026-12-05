@@ -163,4 +163,41 @@ describe('Batch Classification Prompt, Schema & MockClassifier', () => {
     assert.ok((result.assignments[0]?.summary.length ?? 0) >= 4);
     assert.ok((result.assignments[1]?.summary.length ?? 0) >= 4);
   });
+
+  it('uses whole-word matching (beverage != rag) and classifies Canvas & Greek prompts accurately', async () => {
+    const rawTakeout = [
+      {
+        header: 'Gemini Apps',
+        title: 'Created Gemini Canvas titled Investment Insights Report',
+        time: '2026-11-16T10:00:00.000Z',
+        products: ['Gemini Apps'],
+      },
+      {
+        header: 'Gemini Apps',
+        title: 'Prompted I want to create a logo for my cold beverage company Nus',
+        time: '2026-11-17T10:00:00.000Z',
+        products: ['Gemini Apps'],
+      },
+      {
+        header: 'Gemini Apps',
+        title: 'Prompted Γράψε ένα ακριβές shot-by-shot script 20 δευτερολέπτων για το demo video',
+        time: '2026-11-18T10:00:00.000Z',
+        products: ['Gemini Apps'],
+      },
+    ];
+
+    const parsed = parseChatExport(rawTakeout);
+    assert.equal(parsed.length, 3);
+    assert.equal(parsed[0]?.title, 'Investment Insights Report');
+    assert.deepEqual(parsed[0]?.tags, ['canvas']);
+
+    const classifier = new MockBatchClassifier();
+    const result = await classifier.classifyBatch(parsed);
+    const byId = new Map(result.assignments.map((a) => [a.chatId, a]));
+
+    assert.equal(byId.get(parsed[0]!.id)?.projectId, 'finance-investing');
+    assert.equal(byId.get(parsed[1]!.id)?.projectId, 'business-marketing');
+    assert.equal(byId.get(parsed[1]!.id)?.tags.includes('rag'), false);
+    assert.equal(byId.get(parsed[2]!.id)?.projectId, 'content-video');
+  });
 });
