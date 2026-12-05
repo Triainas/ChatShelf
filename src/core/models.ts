@@ -24,6 +24,10 @@ export interface ChatItem {
   projectId?: string;
   tags: string[];
   summary?: string;
+  /** Local-only plain-text excerpt (e.g., Gemini Takeout reply); never sent to any classifier. */
+  previewText?: string;
+  /** User-pinned / starred conversation for quick recall. */
+  starred?: boolean;
   /** When true, manual project/tag edits are preserved across auto re-clustering. */
   locked?: boolean;
 }
