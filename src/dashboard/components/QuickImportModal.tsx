@@ -18,8 +18,8 @@ const SIDEBAR_GRAB_SNIPPET = `(() => {
   const seen = new Set();
   const items = [...document.querySelectorAll('a[href]')].reduce((acc, a) => {
     const href = a.href || '';
-    const ok = /chatgpt\\.com\\/c\\/|claude\\.ai\\/chat\\/|gemini\\.google\\.com\\/app\\/[a-zA-Z0-9_-]{6,}/.test(href);
-    const title = (a.innerText || a.textContent || '').replace(/\\s+/g, ' ').trim();
+    const ok = /(?:chatgpt\\.com|chat\\.openai\\.com)\\/(?:.*\\/)?c\\/[a-zA-Z0-9_-]+|claude\\.ai\\/chat\\/[a-zA-Z0-9_-]+|gemini\\.google\\.com\\/app\\/[a-zA-Z0-9_-]{6,}/.test(href);
+    const title = (a.getAttribute('title') || a.innerText || a.getAttribute('aria-label') || a.textContent || '').replace(/\\s+/g, ' ').trim();
     if (ok && title.length > 1 && !seen.has(href)) {
       seen.add(href);
       acc.push({ title, url: href });
