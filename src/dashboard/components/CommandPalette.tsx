@@ -5,6 +5,7 @@ import { searchChats } from '../../search/index.ts';
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
+  onSelectChat: (chat: ChatItem) => void;
   chats: readonly ChatItem[];
   projectsById: ReadonlyMap<string, ProjectCluster>;
 }
@@ -16,7 +17,13 @@ const PLATFORM_LABELS: Record<ChatItem['platform'], string> = {
   other: 'Other',
 };
 
-export function CommandPalette({ open, onClose, chats, projectsById }: CommandPaletteProps) {
+export function CommandPalette({
+  open,
+  onClose,
+  onSelectChat,
+  chats,
+  projectsById,
+}: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -39,10 +46,8 @@ export function CommandPalette({ open, onClose, chats, projectsById }: CommandPa
 
   const handleOpenChat = (chat: ChatItem | undefined) => {
     if (!chat) return;
-    if (chat.url) {
-      window.open(chat.url, '_blank', 'noopener,noreferrer');
-    }
     onClose();
+    onSelectChat(chat);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

@@ -156,17 +156,17 @@ export function computeLibraryInsights(
       }
     }
     conceptCrossovers.sort(
-      (a, b) => b.projectIds.length - a.projectIds.length || b.chatCount - a.chatCount
+      (a, b) => b.chatCount - a.chatCount || b.projectIds.length - a.projectIds.length
     );
     for (const item of conceptCrossovers) {
-      if (crossoverMap.size >= 8) break;
+      if (crossoverMap.size >= 10) break;
       crossoverMap.set(item.tag, item);
     }
   }
 
   const crossovers = Array.from(crossoverMap.values())
-    .sort((a, b) => b.projectIds.length - a.projectIds.length || b.chatCount - a.chatCount)
-    .slice(0, 8);
+    .sort((a, b) => b.chatCount - a.chatCount || b.projectIds.length - a.projectIds.length)
+    .slice(0, 10);
 
   const monthlyTimeline: MonthlyVolume[] = Array.from(monthCounts.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
