@@ -20,6 +20,10 @@ interface GeminiConversation {
   id?: string;
   conversationId?: string;
   title?: string;
+  titleUrl?: string;
+  header?: string;
+  products?: unknown[];
+  time?: string | number;
   url?: string;
   createTime?: string | number;
   createdAt?: string | number;
@@ -30,6 +34,15 @@ interface GeminiConversation {
   prompt?: string;
 }
 
+function isGeminiTakeoutActivity(item: Record<string, unknown>): boolean {
+  const header = typeof item.header === 'string' ? item.header.toLowerCase() : '';
+  const hasGeminiHeader = header.includes('gemini');
+  const hasGeminiProduct =
+    Array.isArray(item.products) &&
+    item.products.some((p) => typeof p === 'string' && p.toLowerCase().includes('gemini'));
+  return (hasGeminiHeader || hasGeminiProduct) && typeof item.title === 'string';
+}
+
 function isGeminiConversation(item: unknown): item is GeminiConversation {
   if (!isRecord(item)) return false;
 
@@ -37,7 +50,10 @@ function isGeminiConversation(item: unknown): item is GeminiConversation {
   if (item.platform === 'gemini') return true;
   if (typeof item.url === 'string' && item.url.includes('gemini.google.com')) return true;
 
-  // Gemini Takeout / exported conversation shape (turns[] or createTime + messages[] without ChatGPT mapping / Claude chat_messages)
+  // Google Takeout My Activity / Gemini Apps MyActivity.json format
+  if (isGeminiTakeoutActivity(item)) return true;
+
+  // Exported conversation shape (turns[] or createTime + messages[] without ChatGPT mapping / Claude chat_messages)
   const hasTurns = Array.isArray(item.turns);
   const hasGeminiMessages =
     Array.isArray(item.messages) && ('createTime' in item || 'conversationId' in item);
@@ -111,9 +127,11 @@ export const geminiAdapter: ChatImportAdapter = {
     for (const raw of rawList) {
       if (!isGeminiConversation(raw)) continue;
 
-      const title = normalizeTitle(raw.title);
+      const rawTitleStr =
+        typeof raw.title === 'string' ? raw.title.replace(/^Prompted\s+/i, '').trim() : undefined;
+      const title = normalizeTitle(rawTitleStr ? truncateSnippet(rawTitleStr, 80) : undefined);
       const createdAt = normalizeTimestamp(
-        raw.createTime ?? raw.createdAt ?? raw.timestamp,
+        raw.createTime ?? raw.createdAt ?? raw.timestamp ?? raw.time,
         options?.fallbackDate
       );
 
@@ -122,14 +140,22 @@ export const geminiAdapter: ChatImportAdapter = {
           ? raw.id.trim()
           : typeof raw.conversationId === 'string' && raw.conversationId.trim().length > 0
             ? raw.conversationId.trim()
-            : deterministicId('gemini', `${title}:${createdAt}`);
+            : deterministicId('gemini', `${rawTitleStr ?? title}:${createdAt}`);
 
       const url =
         typeof raw.url === 'string' && raw.url.trim().length > 0
           ? raw.url.trim()
-          : `https://gemini.google.com/app/${encodeURIComponent(rawId)}`;
+          : typeof raw.titleUrl === 'string' && raw.titleUrl.trim().length > 0
+            ? raw.titleUrl.trim()
+            : `https://gemini.google.com/app/${encodeURIComponent(rawId)}`;
 
-      const snippet = extractGeminiSnippet(raw, options?.maxSnippetLength);
+      const extractedSnippet = extractGeminiSnippet(raw, options?.maxSnippetLength);
+      const snippet =
+        extractedSnippet.length > 0
+          ? extractedSnippet
+          : rawTitleStr
+            ? truncateSnippet(rawTitleStr, options?.maxSnippetLength)
+            : '';
 
       items.push({
         id: rawId,
