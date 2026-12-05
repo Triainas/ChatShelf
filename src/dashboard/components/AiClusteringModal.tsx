@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react';
-import { LiveLlmBatchClassifier, type LlmProvider } from '../../classifier/live-classifier.ts';
+import {
+  DEFAULT_MODELS,
+  LiveLlmBatchClassifier,
+  type LlmProvider,
+} from '../../classifier/live-classifier.ts';
 import type { BatchClassificationResult, ChatItem, ProjectCluster } from '../../core/models.ts';
 
 interface AiClusteringModalProps {
@@ -30,6 +34,7 @@ export function AiClusteringModal({
   onApplyResult,
 }: AiClusteringModalProps) {
   const [provider, setProvider] = useState<LlmProvider>('gemini');
+  const [model, setModel] = useState<string>(DEFAULT_MODELS.gemini);
   const [apiKey, setApiKey] = useState<string>(() => loadSavedKey('gemini'));
   const [scope, setScope] = useState<SortScope>('general-40');
   const [running, setRunning] = useState(false);
@@ -51,6 +56,7 @@ export function AiClusteringModal({
 
   const handleProviderChange = (next: LlmProvider) => {
     setProvider(next);
+    setModel(DEFAULT_MODELS[next]);
     setApiKey(loadSavedKey(next));
     setError(null);
   };
@@ -74,6 +80,7 @@ export function AiClusteringModal({
       const classifier = new LiveLlmBatchClassifier({
         provider,
         apiKey: trimmedKey,
+        model: model.trim() || DEFAULT_MODELS[provider],
         batchSize: 40,
         onProgress: (done, total) => setProgress(`Sorting batch ${done} of ${total}…`),
       });
@@ -126,17 +133,29 @@ export function AiClusteringModal({
                 className={`guide-tab ${provider === 'gemini' ? 'guide-tab-active' : ''}`}
                 onClick={() => handleProviderChange('gemini')}
               >
-                Google Gemini (gemini-2.5-flash)
+                Google Gemini ({DEFAULT_MODELS.gemini})
               </button>
               <button
                 type="button"
                 className={`guide-tab ${provider === 'openai' ? 'guide-tab-active' : ''}`}
                 onClick={() => handleProviderChange('openai')}
               >
-                OpenAI (gpt-4o-mini)
+                OpenAI ({DEFAULT_MODELS.openai})
               </button>
             </div>
           </div>
+
+          <label className="form-field">
+            <span>Model Name</span>
+            <input
+              type="text"
+              className="inline-search"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              placeholder={DEFAULT_MODELS[provider]}
+              required
+            />
+          </label>
 
           <label className="form-field">
             <span>{provider === 'gemini' ? 'Gemini API Key (AI Studio)' : 'OpenAI API Key'}</span>

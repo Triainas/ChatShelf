@@ -13,8 +13,8 @@ export interface LiveLlmConfig {
   onProgress?: (completedBatches: number, totalBatches: number) => void;
 }
 
-const DEFAULT_MODELS: Record<LlmProvider, string> = {
-  gemini: 'gemini-2.5-flash',
+export const DEFAULT_MODELS: Record<LlmProvider, string> = {
+  gemini: 'gemini-3.5-flash-lite',
   openai: 'gpt-4o-mini',
 };
 
