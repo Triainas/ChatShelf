@@ -18,6 +18,7 @@ import { InsightsPanel } from './components/InsightsPanel.tsx';
 import { PrivacyPreviewModal } from './components/PrivacyPreviewModal.tsx';
 import { ProjectExportModal } from './components/ProjectExportModal.tsx';
 import { ProjectManagerModal } from './components/ProjectManagerModal.tsx';
+import { QuickImportModal } from './components/QuickImportModal.tsx';
 
 const PAGE_SIZE = 50;
 const THEME_STORAGE_KEY = 'chatshelf-theme';
@@ -83,6 +84,7 @@ export function App() {
   const [previewChat, setPreviewChat] = useState<ChatItem | null>(null);
   const [exportProject, setExportProject] = useState<ProjectCluster | null>(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [quickImportOpen, setQuickImportOpen] = useState(false);
   const [pinnedExpanded, setPinnedExpanded] = useState(false);
   const [aiSortReport, setAiSortReport] = useState<{
     sortedCount: number;
@@ -97,6 +99,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -359,6 +362,73 @@ export function App() {
     }
   };
 
+  const handleQuickImportItems = async (items: ChatItem[]) => {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await store.upsertChats(items);
+      const allChats = await store.getAllChats();
+      await runClustering(allChats);
+      setActiveView('chats');
+      setStatusMessage(`Instant-added ${items.length} conversation(s) with direct jump-back links.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadBackup = () => {
+    setMoreMenuOpen(false);
+    const payload = {
+      app: 'chatshelf-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      projects,
+      chats,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `chatshelf-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setStatusMessage(`Downloaded local backup (${chats.length} chats, ${projects.length} projects).`);
+  };
+
+  const handleRestoreBackup = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const text = await files[0]!.text();
+      const parsed = JSON.parse(text) as {
+        app?: string;
+        chats?: ChatItem[];
+        projects?: ProjectCluster[];
+      };
+      if (parsed.app !== 'chatshelf-backup' || !Array.isArray(parsed.chats)) {
+        throw new Error('Selected file is not a valid ChatShelf backup JSON.');
+      }
+      if (Array.isArray(parsed.projects)) {
+        await store.upsertProjects(parsed.projects);
+      }
+      await store.upsertChats(parsed.chats);
+      await refreshFromStore();
+      setStatusMessage(`Restored ${parsed.chats.length} chat(s) from backup.`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to restore backup.');
+    } finally {
+      setBusy(false);
+      if (backupInputRef.current) {
+        backupInputRef.current.value = '';
+      }
+    }
+  };
+
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
@@ -425,6 +495,24 @@ export function App() {
 
           <button
             type="button"
+            className="btn btn-secondary"
+            disabled={busy}
+            onClick={() => setQuickImportOpen(true)}
+            title="Grab sidebar chats in 5 seconds without waiting for export emails"
+          >
+            ⚡ Instant Grab
+          </button>
+
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept=".json"
+            hidden
+            onChange={(e) => void handleRestoreBackup(e.target.files)}
+          />
+
+          <button
+            type="button"
             className="btn btn-ghost icon-btn"
             onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
             title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
@@ -454,8 +542,25 @@ export function App() {
                 >
                   How to get your files
                 </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    backupInputRef.current?.click();
+                  }}
+                >
+                  Restore backup (.json)
+                </button>
                 {chats.length > 0 && (
                   <>
+                    <button
+                      type="button"
+                      className="dropdown-item"
+                      onClick={handleDownloadBackup}
+                    >
+                      Download backup (.json)
+                    </button>
                     <button
                       type="button"
                       className="dropdown-item"
@@ -724,9 +829,17 @@ export function App() {
                   type="button"
                   className="btn btn-primary btn-lg"
                   disabled={busy}
+                  onClick={() => setQuickImportOpen(true)}
+                >
+                  ⚡ 5-Second Instant Grab
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-lg"
+                  disabled={busy}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  + Add Your Chat Files
+                  + Add Export Files
                 </button>
                 <button
                   type="button"
@@ -734,14 +847,7 @@ export function App() {
                   disabled={busy}
                   onClick={() => void handleLoadDemo()}
                 >
-                  Try with 12 Sample Chats
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-lg"
-                  onClick={() => setGuideOpen(true)}
-                >
-                  How to get your files
+                  Try 12 Sample Chats
                 </button>
               </div>
 
@@ -1056,6 +1162,12 @@ export function App() {
         projects={projects}
         onClose={() => setAiModalOpen(false)}
         onApplyResult={handleApplyAiResult}
+      />
+
+      <QuickImportModal
+        open={quickImportOpen}
+        onClose={() => setQuickImportOpen(false)}
+        onImportItems={handleQuickImportItems}
       />
     </div>
   );
