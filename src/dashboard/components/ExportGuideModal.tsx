@@ -27,7 +27,7 @@ const GUIDES: readonly GuideEntry[] = [
     settingsLabel: 'Open ChatGPT Data Controls ↗',
     steps: [
       'Open ChatGPT and click your profile icon (bottom-left) → Settings → Data Controls.',
-      'Click "Export data" → "Confirm export". OpenAI will email you a download link (usually within a few minutes).',
+      'Click "Export data" → "Confirm export". OpenAI will email you a download link (usually within a few hours).',
       'Download and unzip the archive, then find the file named conversations.json.',
       'Drag and drop conversations.json directly into ChatShelf (or click "Import Export").',
     ],
