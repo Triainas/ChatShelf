@@ -8,6 +8,9 @@ import { createLocalChatStore } from '../storage/index.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { ExportGuideModal } from './components/ExportGuideModal.tsx';
 import { PrivacyPreviewModal } from './components/PrivacyPreviewModal.tsx';
+import { ProjectManagerModal } from './components/ProjectManagerModal.tsx';
+
+const PAGE_SIZE = 50;
 
 const PLATFORM_LABELS: Record<Platform, string> = {
   chatgpt: 'ChatGPT',
@@ -24,6 +27,16 @@ function formatDate(iso: string): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function normalizeTag(raw: string): string {
+  return raw
+    .toLowerCase()
+    .trim()
+    .replace(/^#+/, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+}
+
 export function App() {
   const store = useMemo(() => createLocalChatStore(), []);
   const classifier = useMemo(() => new MockBatchClassifier(), []);
@@ -36,6 +49,10 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<ProjectCluster | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [tagDraftByChat, setTagDraftByChat] = useState<Record<string, string>>({});
   const [isDragging, setIsDragging] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -55,6 +72,11 @@ export function App() {
   useEffect(() => {
     void refreshFromStore();
   }, [refreshFromStore]);
+
+  // Reset pagination when filter or query changes
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [selectedProject, selectedPlatform, searchQuery]);
 
   // Global Ctrl+K / Cmd+K shortcut
   useEffect(() => {
@@ -92,6 +114,11 @@ export function App() {
     [chats, searchQuery, selectedPlatform, selectedProject]
   );
 
+  const paginatedChats = useMemo(
+    () => visibleChats.slice(0, visibleCount),
+    [visibleChats, visibleCount]
+  );
+
   const runClustering = useCallback(
     async (itemsToCluster: readonly ChatItem[]) => {
       if (itemsToCluster.length === 0) return;
@@ -104,6 +131,46 @@ export function App() {
     },
     [classifier, store, refreshFromStore]
   );
+
+  const handleSaveProject = async (project: ProjectCluster) => {
+    await store.upsertProjects([project]);
+    await refreshFromStore();
+    setStatusMessage(`Saved project "${project.name}".`);
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    await store.deleteProject(projectId);
+    if (selectedProject === projectId) {
+      setSelectedProject('all');
+    }
+    await refreshFromStore();
+    setStatusMessage('Deleted project. Its chats remain in All Conversations.');
+  };
+
+  const handleMoveChatToProject = async (chat: ChatItem, nextProjectId: string) => {
+    const updated: ChatItem = {
+      ...chat,
+      projectId: nextProjectId.length > 0 ? nextProjectId : undefined,
+      locked: true,
+    };
+    await store.updateChat(updated);
+    await refreshFromStore();
+  };
+
+  const handleAddTag = async (chat: ChatItem, rawTag: string) => {
+    const cleaned = normalizeTag(rawTag);
+    if (cleaned.length < 2) return;
+    const nextTags = Array.from(new Set([...chat.tags, cleaned])).slice(0, 6);
+    await store.updateChat({ ...chat, tags: nextTags, locked: true });
+    setTagDraftByChat((prev) => ({ ...prev, [chat.id]: '' }));
+    await refreshFromStore();
+  };
+
+  const handleRemoveTag = async (chat: ChatItem, tagToRemove: string) => {
+    const nextTags = chat.tags.filter((t) => t !== tagToRemove);
+    await store.updateChat({ ...chat, tags: nextTags, locked: true });
+    await refreshFromStore();
+  };
 
   const handleLoadDemo = async () => {
     setBusy(true);
@@ -276,27 +343,53 @@ export function App() {
           </div>
 
           <div className="sidebar-section">
-            <div className="sidebar-label">Smart Projects ({projects.length})</div>
+            <div className="sidebar-label-row">
+              <div className="sidebar-label">Smart Projects ({projects.length})</div>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => {
+                  setEditingProject(null);
+                  setProjectModalOpen(true);
+                }}
+                title="Create a custom project"
+              >
+                + New
+              </button>
+            </div>
             {projects.length === 0 ? (
-              <p className="sidebar-empty">Import chats or load demo data to generate clusters.</p>
+              <p className="sidebar-empty">Import chats, load demo data, or click + New.</p>
             ) : (
               projects.map((project) => (
-                <button
-                  key={project.id}
-                  type="button"
-                  className={`nav-item ${selectedProject === project.id ? 'nav-item-active' : ''}`}
-                  onClick={() => setSelectedProject(project.id)}
-                  title={project.description}
-                >
-                  <span className="nav-item-left">
-                    <span
-                      className="project-dot"
-                      style={{ backgroundColor: project.color ?? '#64748B' }}
-                    />
-                    <span className="nav-item-text">{project.name}</span>
-                  </span>
-                  <span className="nav-count">{projectCounts.get(project.id) ?? 0}</span>
-                </button>
+                <div key={project.id} className="nav-item-row">
+                  <button
+                    type="button"
+                    className={`nav-item ${selectedProject === project.id ? 'nav-item-active' : ''}`}
+                    onClick={() => setSelectedProject(project.id)}
+                    title={project.description}
+                  >
+                    <span className="nav-item-left">
+                      <span
+                        className="project-dot"
+                        style={{ backgroundColor: project.color ?? '#64748B' }}
+                      />
+                      <span className="nav-item-text">{project.name}</span>
+                    </span>
+                    <span className="nav-count">{projectCounts.get(project.id) ?? 0}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="nav-edit-btn"
+                    title={`Edit ${project.name}`}
+                    aria-label={`Edit ${project.name}`}
+                    onClick={() => {
+                      setEditingProject(project);
+                      setProjectModalOpen(true);
+                    }}
+                  >
+                    ✎
+                  </button>
+                </div>
               ))
             )}
           </div>
@@ -405,60 +498,119 @@ export function App() {
                 {visibleChats.length === 0 ? (
                   <div className="empty-filter">No conversations match your current filter.</div>
                 ) : (
-                  visibleChats.map((chat) => {
-                    const project = chat.projectId ? projectsById.get(chat.projectId) : undefined;
-                    return (
-                      <article key={chat.id} className="chat-card">
-                        <div className="chat-card-header">
-                          <div className="chat-card-meta">
-                            <span className={`platform-badge platform-${chat.platform}`}>
-                              {PLATFORM_LABELS[chat.platform]}
-                            </span>
-                            {project && (
-                              <span className="project-pill">
-                                <span
-                                  className="project-dot"
-                                  style={{ backgroundColor: project.color ?? '#64748B' }}
-                                />
-                                {project.name}
+                  <>
+                    <div className="list-meta-bar">
+                      Showing {paginatedChats.length} of {visibleChats.length} conversation
+                      {visibleChats.length === 1 ? '' : 's'}
+                    </div>
+                    {paginatedChats.map((chat) => {
+                      const tagDraft = tagDraftByChat[chat.id] ?? '';
+                      return (
+                        <article key={chat.id} className="chat-card">
+                          <div className="chat-card-header">
+                            <div className="chat-card-meta">
+                              <span className={`platform-badge platform-${chat.platform}`}>
+                                {PLATFORM_LABELS[chat.platform]}
                               </span>
+                              <select
+                                className="project-select"
+                                aria-label={`Move "${chat.title}" to project`}
+                                value={chat.projectId ?? ''}
+                                onChange={(e) => void handleMoveChatToProject(chat, e.target.value)}
+                              >
+                                <option value="">Unassigned</option>
+                                {projects.map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                              </select>
+                              {chat.locked && (
+                                <span
+                                  className="locked-badge"
+                                  title="Manually curated — preserved across Re-Cluster"
+                                >
+                                  Pinned
+                                </span>
+                              )}
+                              <span className="chat-date">{formatDate(chat.createdAt)}</span>
+                            </div>
+
+                            {chat.url && (
+                              <a
+                                href={chat.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="jump-link"
+                              >
+                                Jump back ↗
+                              </a>
                             )}
-                            <span className="chat-date">{formatDate(chat.createdAt)}</span>
                           </div>
 
-                          {chat.url && (
-                            <a
-                              href={chat.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="jump-link"
-                            >
-                              Jump back ↗
-                            </a>
-                          )}
-                        </div>
+                          <h3 className="chat-title">{chat.title}</h3>
+                          <p className="chat-summary">{chat.summary ?? chat.snippet}</p>
 
-                        <h3 className="chat-title">{chat.title}</h3>
-                        <p className="chat-summary">{chat.summary ?? chat.snippet}</p>
-
-                        {chat.tags.length > 0 && (
                           <div className="tag-row">
                             {chat.tags.map((tag) => (
-                              <button
-                                key={tag}
-                                type="button"
-                                className="tag-pill"
-                                onClick={() => setSearchQuery(tag)}
-                                title={`Filter by #${tag}`}
-                              >
-                                #{tag}
-                              </button>
+                              <span key={tag} className="tag-chip">
+                                <button
+                                  type="button"
+                                  className="tag-text-btn"
+                                  onClick={() => setSearchQuery(tag)}
+                                  title={`Filter by #${tag}`}
+                                >
+                                  #{tag}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="tag-remove-btn"
+                                  aria-label={`Remove tag ${tag}`}
+                                  onClick={() => void handleRemoveTag(chat, tag)}
+                                >
+                                  ×
+                                </button>
+                              </span>
                             ))}
+                            <form
+                              className="tag-add-form"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void handleAddTag(chat, tagDraft);
+                              }}
+                            >
+                              <input
+                                type="text"
+                                className="tag-add-input"
+                                placeholder="+ tag"
+                                aria-label={`Add tag to ${chat.title}`}
+                                value={tagDraft}
+                                onChange={(e) =>
+                                  setTagDraftByChat((prev) => ({
+                                    ...prev,
+                                    [chat.id]: e.target.value,
+                                  }))
+                                }
+                              />
+                            </form>
                           </div>
-                        )}
-                      </article>
-                    );
-                  })
+                        </article>
+                      );
+                    })}
+
+                    {visibleCount < visibleChats.length && (
+                      <div className="load-more-row">
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                        >
+                          Load {Math.min(PAGE_SIZE, visibleChats.length - visibleCount)} more (
+                          {visibleChats.length - visibleCount} remaining)
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </>
@@ -482,6 +634,14 @@ export function App() {
       <ExportGuideModal
         open={guideOpen}
         onClose={() => setGuideOpen(false)}
+      />
+
+      <ProjectManagerModal
+        open={projectModalOpen}
+        editingProject={editingProject}
+        onClose={() => setProjectModalOpen(false)}
+        onSave={handleSaveProject}
+        onDelete={handleDeleteProject}
       />
     </div>
   );

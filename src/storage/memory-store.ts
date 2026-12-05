@@ -15,6 +15,10 @@ export class MemoryChatStore implements LocalChatStore {
     }
   }
 
+  async updateChat(item: ChatItem): Promise<void> {
+    this.chats.set(item.id, { ...item, tags: [...item.tags] });
+  }
+
   async getAllChats(): Promise<ChatItem[]> {
     return Array.from(this.chats.values())
       .map((item) => ({ ...item, tags: [...item.tags] }))
@@ -32,18 +36,36 @@ export class MemoryChatStore implements LocalChatStore {
     }
   }
 
+  async deleteProject(projectId: string): Promise<void> {
+    this.projects.delete(projectId);
+    for (const [id, chat] of this.chats.entries()) {
+      if (chat.projectId === projectId) {
+        const { projectId: _removed, ...rest } = chat;
+        this.chats.set(id, rest);
+      }
+    }
+  }
+
   async getAllProjects(): Promise<ProjectCluster[]> {
     return Array.from(this.projects.values()).map((p) => ({ ...p }));
   }
 
   async applyClassificationResult(result: BatchClassificationResult): Promise<void> {
+    const previousProjects = new Map(this.projects);
+    const updated = applyClassificationToItems(Array.from(this.chats.values()), result);
+
     this.projects.clear();
     for (const project of result.projects) {
       this.projects.set(project.id, { ...project });
     }
 
-    const updated = applyClassificationToItems(Array.from(this.chats.values()), result);
     for (const chat of updated) {
+      if (chat.locked && chat.projectId && !this.projects.has(chat.projectId)) {
+        const preserved = previousProjects.get(chat.projectId);
+        if (preserved) {
+          this.projects.set(preserved.id, { ...preserved });
+        }
+      }
       this.chats.set(chat.id, chat);
     }
   }

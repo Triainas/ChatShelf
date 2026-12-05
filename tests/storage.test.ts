@@ -36,4 +36,43 @@ describe('Local Storage & Demo Dataset', () => {
     assert.deepEqual(await store.getAllChats(), []);
     assert.deepEqual(await store.getAllProjects(), []);
   });
+
+  it('preserves locked manual project/tag edits across re-clustering and detaches chats on deleteProject', async () => {
+    const store = new MemoryChatStore();
+    await store.upsertChats(DEMO_CHATS.slice(0, 2).map((c) => ({ ...c, tags: [...c.tags] })));
+
+    const customProject = {
+      id: 'video-marketing',
+      name: 'Video & Marketing',
+      description: 'Demo scripts and launch assets',
+      color: '#EC4899',
+    };
+    await store.upsertProjects([customProject]);
+
+    const first = (await store.getAllChats())[0]!;
+    await store.updateChat({
+      ...first,
+      projectId: customProject.id,
+      tags: ['demo-video'],
+      locked: true,
+    });
+
+    const classifier = new MockBatchClassifier();
+    const all = await store.getAllChats();
+    const result = await classifier.classifyBatch(all);
+    await store.applyClassificationResult(result);
+
+    // Locked chat keeps its custom project and tag, and custom project is preserved
+    const afterRecluster = await store.getChatById(first.id);
+    assert.equal(afterRecluster?.projectId, 'video-marketing');
+    assert.deepEqual(afterRecluster?.tags, ['demo-video']);
+    const projectsAfter = await store.getAllProjects();
+    assert.ok(projectsAfter.some((p) => p.id === 'video-marketing'));
+
+    // Deleting the project detaches the chat without deleting it
+    await store.deleteProject('video-marketing');
+    const afterDelete = await store.getChatById(first.id);
+    assert.ok(afterDelete);
+    assert.equal(afterDelete.projectId, undefined);
+  });
 });

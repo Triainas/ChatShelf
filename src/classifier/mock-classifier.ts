@@ -102,6 +102,14 @@ function buildOneLineSummary(title: string, snippet: string): string {
   if (cleanSnippet.length === 0) {
     return truncateSnippet(`Discussion about ${cleanTitle}.`, 160);
   }
+  const normalizedTitle = cleanTitle.replace(/…$/, '').toLowerCase();
+  const normalizedSnippet = cleanSnippet.toLowerCase();
+  if (
+    normalizedSnippet === normalizedTitle ||
+    (normalizedTitle.length >= 8 && normalizedSnippet.startsWith(normalizedTitle))
+  ) {
+    return truncateSnippet(cleanSnippet, 160);
+  }
   return truncateSnippet(`${cleanTitle}: ${cleanSnippet}`, 160);
 }
 
@@ -185,7 +193,14 @@ export function applyClassificationToItems(
   return items.map((item) => {
     const assignment = byChatId.get(item.id);
     if (!assignment) {
-      return { ...item };
+      return { ...item, tags: [...item.tags] };
+    }
+    if (item.locked) {
+      return {
+        ...item,
+        tags: [...item.tags],
+        summary: item.summary ?? assignment.summary,
+      };
     }
     return {
       ...item,
