@@ -87,7 +87,7 @@ export function App() {
   const [quickImportOpen, setQuickImportOpen] = useState(false);
   const [pinnedExpanded, setPinnedExpanded] = useState(false);
   const [aiSortReport, setAiSortReport] = useState<{
-    sortedCount: number;
+    label: string;
     deltas: Array<{ projectId: string; name: string; color?: string; delta: number; total: number }>;
   } | null>(null);
   const [organizingChatId, setOrganizingChatId] = useState<string | null>(null);
@@ -188,31 +188,11 @@ export function App() {
     [classifier, store, refreshFromStore]
   );
 
-  const handleApplyAiResult = async (result: BatchClassificationResult, count: number) => {
-    // Snapshot project counts before applying AI updates so we can show +N / -N deltas
-    const beforeCounts = new Map<string, number>();
-    for (const chat of chats) {
-      if (chat.projectId) {
-        beforeCounts.set(chat.projectId, (beforeCounts.get(chat.projectId) ?? 0) + 1);
-      }
-    }
-
-    const mergedProjects = new Map<string, ProjectCluster>(projects.map((p) => [p.id, p]));
-    for (const proj of result.projects) {
-      mergedProjects.set(proj.id, proj);
-    }
-    await store.applyClassificationResult({
-      projects: Array.from(mergedProjects.values()),
-      assignments: result.assignments,
-    });
-
-    const [updatedChats, updatedProjects] = await Promise.all([
-      store.getAllChats(),
-      store.getAllProjects(),
-    ]);
-    setChats(updatedChats);
-    setProjects(updatedProjects);
-
+  const buildProjectDeltas = (
+    beforeCounts: ReadonlyMap<string, number>,
+    updatedChats: readonly ChatItem[],
+    updatedProjects: readonly ProjectCluster[]
+  ) => {
     const afterCounts = new Map<string, number>();
     for (const chat of updatedChats) {
       if (chat.projectId) {
@@ -246,10 +226,34 @@ export function App() {
       }
     }
 
-    // Show positive gains first (largest to smallest), then reductions
     deltas.sort((a, b) => b.delta - a.delta);
+    return deltas;
+  };
 
-    setAiSortReport({ sortedCount: count, deltas });
+  const handleApplyAiResult = async (result: BatchClassificationResult, count: number) => {
+    const beforeCounts = new Map(projectCounts);
+
+    const mergedProjects = new Map<string, ProjectCluster>(projects.map((p) => [p.id, p]));
+    for (const proj of result.projects) {
+      mergedProjects.set(proj.id, proj);
+    }
+    await store.applyClassificationResult({
+      projects: Array.from(mergedProjects.values()),
+      assignments: result.assignments,
+    });
+
+    const [updatedChats, updatedProjects] = await Promise.all([
+      store.getAllChats(),
+      store.getAllProjects(),
+    ]);
+    setChats(updatedChats);
+    setProjects(updatedProjects);
+
+    const deltas = buildProjectDeltas(beforeCounts, updatedChats, updatedProjects);
+    setAiSortReport({
+      label: `✨ Smart AI Sort moved ${count} conversation${count === 1 ? '' : 's'}`,
+      deltas,
+    });
     setStatusMessage(null);
   };
 
@@ -365,12 +369,27 @@ export function App() {
   const handleQuickImportItems = async (items: ChatItem[]) => {
     setBusy(true);
     setErrorMessage(null);
+    const beforeCounts = new Map(projectCounts);
     try {
       await store.upsertChats(items);
       const allChats = await store.getAllChats();
-      await runClustering(allChats);
+      const result = await classifier.classifyBatch(allChats);
+      await store.applyClassificationResult(result);
+
+      const [updatedChats, updatedProjects] = await Promise.all([
+        store.getAllChats(),
+        store.getAllProjects(),
+      ]);
+      setChats(updatedChats);
+      setProjects(updatedProjects);
       setActiveView('chats');
-      setStatusMessage(`Instant-added ${items.length} conversation(s) with direct jump-back links.`);
+
+      const deltas = buildProjectDeltas(beforeCounts, updatedChats, updatedProjects);
+      setAiSortReport({
+        label: `⚡ Instant Grab added ${items.length} conversation${items.length === 1 ? '' : 's'} with direct links`,
+        deltas,
+      });
+      setStatusMessage(null);
     } finally {
       setBusy(false);
     }
@@ -743,10 +762,7 @@ export function App() {
           {aiSortReport && (
             <div className="ai-report-card">
               <div className="ai-report-head">
-                <strong>
-                  ✨ Smart AI Sort moved {aiSortReport.sortedCount} conversation
-                  {aiSortReport.sortedCount === 1 ? '' : 's'}
-                </strong>
+                <strong>{aiSortReport.label}</strong>
                 <button
                   type="button"
                   className="banner-close"
