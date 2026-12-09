@@ -22,6 +22,7 @@ import { QuickImportModal } from './components/QuickImportModal.tsx';
 
 const PAGE_SIZE = 50;
 const THEME_STORAGE_KEY = 'chatshelf-theme';
+const BACKUP_STORAGE_KEY = 'chatshelf-last-backup';
 
 type ThemeMode = 'light' | 'dark';
 type ActiveView = 'chats' | 'pinned' | 'insights';
@@ -61,6 +62,14 @@ function getInitialTheme(): ThemeMode {
   return 'light';
 }
 
+function getInitialLastBackup(): string | null {
+  try {
+    return localStorage.getItem(BACKUP_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
   const store = useMemo(() => createLocalChatStore(), []);
   const classifier = useMemo(() => new MockBatchClassifier(), []);
@@ -86,6 +95,8 @@ export function App() {
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [quickImportOpen, setQuickImportOpen] = useState(false);
   const [pinnedExpanded, setPinnedExpanded] = useState(false);
+  const [storageHelpOpen, setStorageHelpOpen] = useState(false);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(getInitialLastBackup);
   const [aiSortReport, setAiSortReport] = useState<{
     label: string;
     deltas: Array<{ projectId: string; name: string; color?: string; delta: number; total: number }>;
@@ -397,10 +408,11 @@ export function App() {
 
   const handleDownloadBackup = () => {
     setMoreMenuOpen(false);
+    const nowIso = new Date().toISOString();
     const payload = {
       app: 'chatshelf-backup',
       version: 1,
-      exportedAt: new Date().toISOString(),
+      exportedAt: nowIso,
       projects,
       chats,
     };
@@ -410,11 +422,17 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `chatshelf-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `chatshelf-backup-${nowIso.slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+    setLastBackupAt(nowIso);
+    try {
+      localStorage.setItem(BACKUP_STORAGE_KEY, nowIso);
+    } catch {
+      // Ignore storage errors
+    }
     setStatusMessage(`Downloaded local backup (${chats.length} chats, ${projects.length} projects).`);
   };
 
@@ -957,9 +975,74 @@ export function App() {
                 ) : (
                   <>
                     <div className="list-meta-bar">
-                      Showing {paginatedChats.length} of {visibleChats.length} conversation
-                      {visibleChats.length === 1 ? '' : 's'}
+                      <span>
+                        Showing {paginatedChats.length} of {visibleChats.length} conversation
+                        {visibleChats.length === 1 ? '' : 's'}
+                      </span>
+                      <div className="backup-inline-bar">
+                        <button
+                          type="button"
+                          className="backup-inline-btn"
+                          onClick={handleDownloadBackup}
+                          title="Download a local JSON snapshot of all chats, custom projects, tags, and pins"
+                        >
+                          ⬇ Back up your library
+                        </button>
+                        <span className="backup-status-text">
+                          {lastBackupAt
+                            ? `Backed up ${formatDate(lastBackupAt)}`
+                            : 'Not backed up yet'}
+                        </span>
+                        <button
+                          type="button"
+                          className="storage-help-link"
+                          aria-expanded={storageHelpOpen}
+                          onClick={() => setStorageHelpOpen((open) => !open)}
+                        >
+                          What survives clearing browser data?
+                        </button>
+                      </div>
                     </div>
+
+                    {storageHelpOpen && (
+                      <div className="storage-help-card">
+                        <div className="storage-help-head">
+                          <strong>How your local storage works</strong>
+                          <button
+                            type="button"
+                            className="banner-close"
+                            aria-label="Close storage info"
+                            onClick={() => setStorageHelpOpen(false)}
+                          >
+                            ×
+                          </button>
+                        </div>
+                        <ul className="storage-help-list">
+                          <li>
+                            <strong>Survives:</strong> Page refreshes, closing your browser, and
+                            restarting your computer (stored in browser IndexedDB).
+                          </li>
+                          <li>
+                            <strong>Does NOT survive:</strong> Clearing your browser&apos;s{' '}
+                            <em>Site data / Cookies &amp; cache</em> or switching devices.
+                          </li>
+                          <li>
+                            <strong>Keep it safe:</strong> Click{' '}
+                            <strong>⬇ Back up your library</strong> anytime to save a single{' '}
+                            <code>.json</code> file containing 100% of your chats, custom projects,
+                            tags, and pinned items—restore it anytime via{' '}
+                            <button
+                              type="button"
+                              className="jump-link-btn"
+                              onClick={() => backupInputRef.current?.click()}
+                            >
+                              Restore backup (.json)
+                            </button>
+                            .
+                          </li>
+                        </ul>
+                      </div>
+                    )}
                     {paginatedChats.map((chat) => {
                       const project = chat.projectId ? projectsById.get(chat.projectId) : undefined;
                       const isOrganizing = organizingChatId === chat.id;

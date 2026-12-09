@@ -1612,4 +1612,84 @@ body {
   border-radius: 999px;
 }
 
+/* Visible inline backup bar & storage survival card */
+.list-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.backup-inline-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.backup-inline-btn {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.backup-inline-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.backup-status-text {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.storage-help-link {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.storage-help-card {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 13px 16px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  box-shadow: var(--shadow-sm);
+}
+
+.storage-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.storage-help-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--muted);
+}
+
+.storage-help-list strong {
+  color: var(--text);
+}
+
+
 
